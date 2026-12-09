@@ -1,0 +1,18 @@
+# E6 的第二讀者 OCRia-1（vlm_worker.py）。Linux 容器、只能用 GPU（約 10.5 GB VRAM）；由 docker-compose 的 gpu profile 啟動。
+# torch 2.14.1 CUDA 13.0 版連同依賴安裝（Linux 的 torch 靠 pip 的 nvidia-* 套件 ＋ triton）；其餘依開發機的鎖定版本、--no-deps。
+# Triton 執行時要編譯一個小的 C 啟動程式 → 需要 gcc。
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8 HOST=0.0.0.0 VLM_PORT=8001 MODELS_DIR=/models HF_HUB_OFFLINE=1 \
+    TRITON_DEFAULT_FP_FUSION=1
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir uv==0.13.9
+COPY docker/requirements-web-common.txt /tmp/req.txt
+COPY setup/requirements-vlm.txt /tmp/req-vlm.txt
+RUN uv pip install --system --no-cache torch==2.14.1 torchvision==0.29.1 \
+      --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match \
+    && uv pip install --system --no-cache --no-deps -r /tmp/req.txt \
+    && uv pip install --system --no-cache --no-deps -r /tmp/req-vlm.txt
+WORKDIR /app
+COPY webapp /app/webapp
+EXPOSE 8001
+CMD ["python", "webapp/vlm_worker.py"]

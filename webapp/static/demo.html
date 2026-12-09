@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PO 辨識展示</title>
+<link rel="stylesheet" href="/static/common.css">
+<style>
+  :root { --c-vlm: #7E22CE; }
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 18px; background: var(--surface);
+         border-bottom: 1px solid var(--line); }
+  .drop { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border: 1.5px dashed var(--line-strong);
+          border-radius: 10px; cursor: pointer; color: var(--ink2); background: var(--bg); transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--seal); background: var(--seal-soft); color: var(--ink); }
+  .drop strong { color: var(--ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink2); border-radius: 999px; padding: 5px 11px;
+          font-size: 13px; cursor: pointer; }
+  .chip:hover { border-color: var(--seal); color: var(--ink); }
+  .toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink2); cursor: pointer; }
+  /* [Phase 16] 執行哪些方法 / 模組 */
+  .run { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 10px; border: 1px solid var(--line);
+         border-radius: 10px; background: var(--bg); }
+  .run .flab { font-size: 13px; color: var(--ink2); font-weight: 600; }
+  .run .toggle { font-size: 13px; gap: 4px; }
+  .run .toggle:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+  .mods { position: relative; font-size: 13px; color: var(--ink2); }
+  .mods summary { cursor: pointer; list-style: none; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+  .mods summary::-webkit-details-marker { display: none; }
+  .mods[open] .modlist { position: absolute; z-index: 20; top: 28px; left: 0; display: grid; gap: 6px; padding: 10px 12px; min-width: 230px;
+                         background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+  .modlist label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .run .hint { font-size: 12px; color: var(--muted); }
+  .progress { margin-left: auto; font-size: 13px; color: var(--ink2); display: flex; align-items: center; gap: 8px; max-width: 46%; }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--seal); border-radius: 50%;
+             animation: spin 0.9s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr); min-height: 0; }
+  /* ---------- 左：文件 ---------- */
+  .left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .vtools { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line);
+            font-size: 13px; color: var(--ink2); background: var(--surface); flex-wrap: wrap; }
+  .vtools label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .vtools .sep { flex: 1; }
+  .iconbtn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; min-width: 30px; height: 28px;
+             cursor: pointer; font-size: 14px; padding: 0 8px; }
+  .iconbtn:hover { border-color: var(--seal); }
+  .pages { display: flex; gap: 4px; }
+  .pages button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .viewer { flex: 1; overflow: auto; background: var(--canvas); position: relative; }
+  .stage { position: relative; margin: 16px auto; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
+  .stage img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .fbox rect { fill: transparent; stroke-width: 1.6; vector-effect: non-scaling-stroke; cursor: pointer; }
+  .fbox.g-header rect { stroke: var(--c-header); } .fbox.g-table rect { stroke: var(--c-table); }
+  .fbox.g-totals rect { stroke: var(--c-totals); } .fbox.g-text rect { stroke: var(--c-text); stroke-dasharray: 3 3; }
+  .fbox.g-stamp rect { stroke: var(--c-stamp); stroke-dasharray: 3 3; }
+  .fbox.review rect { stroke-dasharray: 6 3; }
+  .fbox:hover rect, .fbox.hl rect { stroke: var(--seal); stroke-width: 3.2; fill: rgba(185, 28, 28, 0.12); stroke-dasharray: none; }
+  .lbox { fill: rgba(43, 108, 176, 0.06); stroke: rgba(43, 108, 176, 0.55); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .cbox { fill: none; stroke: rgba(47, 133, 90, 0.7); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+  .tag { position: absolute; transform: translateY(calc(-100% - 6px)); background: var(--seal); color: #fff; font-size: 13px;
+         padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,.25); z-index: 3; }
+  .tag b { font-weight: 600; margin-left: 6px; }
+  .empty { height: 100%; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 30px; font-size: 15px; line-height: 1.8; }
+  /* ---------- 右：結果 ---------- */
+  .right { display: flex; flex-direction: column; min-height: 0; position: relative; }
+  .tabs { display: flex; gap: 4px; padding: 10px 14px 0; background: var(--surface); flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); border-bottom: none; background: var(--bg); color: var(--ink2); padding: 7px 12px;
+         border-radius: 8px 8px 0 0; cursor: pointer; font-size: 14px; }
+  .tab.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: inset 0 3px 0 var(--seal); }
+  .tab:disabled { opacity: .45; cursor: not-allowed; }
+  .mdesc { padding: 8px 16px; font-size: 13px; color: var(--ink2); background: var(--surface); border-bottom: 1px solid var(--line); }
+  .summary { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px; font-size: 13px; color: var(--ink2); border-bottom: 1px solid var(--line); }
+  .summary b { color: var(--ink); font-weight: 600; }
+  .list { flex: 1; overflow: auto; padding: 6px 12px 24px; }
+  .gtitle { font-size: 13px; font-weight: 700; color: var(--ink2); margin: 16px 4px 6px; display: flex; align-items: center; gap: 8px; }
+  .gtitle i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .frow { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 52px 7px 10px;
+          border-radius: 8px; cursor: pointer; border: 1px solid transparent; position: relative; }
+  /* 信心度：每個辨識結果的右上角（≥ 90% 綠、70–90% 橘、< 70% 紅） */
+  .conf { position: absolute; top: 3px; right: 6px; font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 6px;
+          font-variant-numeric: tabular-nums; line-height: 16px; border: 1px solid; }
+  .conf.hi { color: #2F855A; border-color: #B7E1C8; background: #EAF7EF; }
+  .conf.mid { color: #B7791F; border-color: #F0D9A8; background: #FFF8E6; }
+  .conf.lo { color: #B91C1C; border-color: #F3B8B8; background: #FDECEC; }
+  .cfg text { font: 700 11px system-ui, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; pointer-events: none; }
+  .cfg .hi { fill: #2F855A; } .cfg .mid { fill: #B7791F; } .cfg .lo { fill: #B91C1C; }
+  .fbox.g-vlm rect { stroke: var(--c-vlm); stroke-dasharray: 2 4; }
+  .bdg.vlm { color: #6B21A8; border-color: #D8B4FE; background: #F5EEFF; }
+  .bdg.kb { color: #0F766E; border-color: #99D8CF; background: #E8F7F4; }
+  .fbox.g-kb rect { stroke: #0F766E; stroke-dasharray: 6 3; }
+  .frow:hover, .frow.hl, .frow:focus-visible { background: var(--seal-soft); border-color: rgba(185, 28, 28, .35); outline: none; }
+  .flab { color: var(--ink2); font-size: 13px; }
+  .fval { font-size: 15px; color: var(--ink); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .fval.none { color: var(--muted); font-style: italic; font-size: 13px; }
+  .badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .bdg { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; border: 1px solid; }
+  .bdg.der { color: #6B46C1; border-color: #C4B5F4; background: #F3EFFD; }
+  .bdg.viol { color: #B7791F; border-color: #F0D9A8; background: #FFF8E6; }
+  .bdg.rev { color: #C05621; border-color: #F6C9A6; background: #FFF1E6; }
+  .bdg.dec { color: var(--navy); border-color: #C3CCE0; background: #EEF2FA; }
+  .bdg.ok { color: #2F855A; border-color: #B7E1C8; background: #EAF7EF; }
+  .bdg.bad { color: #B91C1C; border-color: #F3B8B8; background: #FDECEC; }
+  table.items, table.cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+  table.items th, table.cmp th { text-align: left; font-weight: 600; color: var(--ink2); font-size: 12.5px; padding: 6px 8px;
+         border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+  table.items td, table.cmp td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-variant-numeric: tabular-nums; }
+  table.items td.cell { cursor: pointer; border-radius: 6px; position: relative; padding-top: 20px; }
+  table.items td.cell:hover, table.items td.cell.hl, table.cmp tr:hover td, table.cmp tr.hl td { background: var(--seal-soft); }
+  table.items td.cell .badges { justify-content: flex-start; margin-top: 3px; }
+  table.items td.cell .fval { white-space: nowrap; font-size: 14px; }
+  table.items .bdg { font-size: 11px; padding: 0 6px; }
+  table.cmp td.chg { box-shadow: inset 3px 0 0 #D69E2E; }
+  table.cmp th:first-child, table.cmp td:first-child { min-width: 8.5em; white-space: nowrap; }
+  table.cmp td.right-ans { color: #2F855A; } table.cmp td.wrong-ans { color: #B91C1C; }
+  table.cmp tr { cursor: pointer; }
+  /* ---------- 詳情抽屜 ---------- */
+  .drawer { position: absolute; inset: 0; background: var(--surface); overflow: auto; padding: 16px 18px 30px; display: none; z-index: 5;
+            border-left: 3px solid var(--seal); }
+  .drawer.open { display: block; }
+  .drawer h2 { font-size: 18px; margin: 0 0 4px; } .drawer h3 { font-size: 14px; margin: 18px 0 8px; color: var(--ink2); }
+  .tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .track { border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); }
+  .track img { width: 100%; max-height: 90px; object-fit: contain; background: #fff; border-radius: 4px; display: block; }
+  .track .t { font-size: 12px; color: var(--ink2); margin-top: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+  .kv { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .kv td, .kv th { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+  .kv th { color: var(--ink2); font-weight: 600; }
+  .barrow { display: grid; grid-template-columns: minmax(0, 9em) 1fr 3.2em; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
+  .barrow .b { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+  .barrow .b i { display: block; height: 100%; background: var(--navy); }
+  .barrow.win .b i { background: var(--seal); }
+  .note { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+  /* ---------- 核銷固定欄位（Phase 14） ---------- */
+  .sch { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin: 6px 0 14px; overflow: hidden; }
+  .sch-h { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  .sch-h b { font-size: 14px; color: var(--ink); }
+  .sch-h .sep { flex: 1; }
+  .sch table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .sch td { padding: 6px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  .sch tr:first-child td { border-top: 0; }
+  .sch td.k { width: 9.5em; color: var(--ink2); white-space: nowrap; }
+  .sch td.v { color: var(--ink); overflow-wrap: anywhere; }
+  .sch td.v .none { color: var(--muted); }
+  .sch .ok { color: #15803D; font-weight: 700; }
+  .sch .bad { color: #B91C1C; font-weight: 700; }
+  .sch .rule { display: block; font-size: 11.5px; color: var(--muted); }
+  .sch .issues { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 13px; color: #9A3412; background: #FFF7ED; }
+  /* [Phase 19] 文件上所有的 key → value */
+  .sch details.kv { border-top: 1px solid var(--line); }
+  .sch details.kv summary { cursor: pointer; padding: 8px 12px; font-size: 13px; color: var(--ink2); }
+  .allf summary { cursor: pointer; font-size: 13px; color: var(--ink2); margin: 6px 4px; }
+  .close { position: sticky; top: 0; float: right; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; } body { overflow: auto; height: auto; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span class="seal">印</span>PO / 發票辨識（PaddleOCR ＋ 可選 VLM 融合）</a>
+  <nav><a href="/">實驗報告</a><a href="/demo" class="on">上傳辨識</a></nav>
+  <div class="status" id="status"></div>
+</header>
+<div class="bar">
+  <label class="drop" id="drop" tabindex="0">
+    <input type="file" id="file" accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp,.pdf" hidden>
+    <span>⬆</span><span><strong>上傳文件</strong>（拖曳或點選；jpg / png / pdf，PDF 最多 20 頁）</span>
+  </label>
+  <div class="chips" id="samples"><span class="flab">範例：</span></div>
+  <div class="run" id="run">
+    <span class="flab" title="只跑需要的部分：只勾 E1 最快；E2–E4 的成本相同（4 條 TTA 軌）；勾了 E5 / E6 會自動包含 E4">執行：</span>
+    <label class="toggle" title="E1：整頁 PaddleOCR（偵測 ＋ 辨識）。所有方法的基礎，一定會跑"><input type="checkbox" data-m="E1" checked disabled> E1</label>
+    <label class="toggle" title="E1b：版面分析 ＋ 每個欄位只讀原圖一次"><input type="checkbox" data-m="E1b" checked> E1b</label>
+    <label class="toggle" title="E2：同一個欄位讀 4 次（原圖 / 去紅章 / 去紅章＋去格線 / 二值化）多數決"><input type="checkbox" data-m="E2" checked> E2</label>
+    <label class="toggle" title="E3：依欄位型別限定字元集的 CTC 候選"><input type="checkbox" data-m="E3" checked> E3</label>
+    <label class="toggle" title="E4：約束求解 ＋ 知識層（零 VLM 的主要方法）"><input type="checkbox" data-m="E4" checked> E4</label>
+    <label class="toggle" title="E5：決策模型 H2O-Lightning-4B（有 GPU 時在獨立程序執行，預設勾選；沒有 GPU 時每次推論約 36 秒，預設不勾）"><input type="checkbox" data-m="E5" id="useDec" checked> E5 決策模型</label>
+    <label class="toggle" title="E6：OCRia-1（文件轉錄 VLM，約 10.5 GB VRAM）整頁轉錄補漏；需要 GPU。會先顯示零 VLM 的結果，E6 完成後自動更新"><input type="checkbox" data-m="E6" id="useVlm" checked> E6 OCRia-1</label>
+    <details class="mods"><summary>模組 ▾</summary><div class="modlist">
+      <label title="K1–K9：固定字詞、日期文法、算術、統編查營業登記、已知買受人、大寫 = 總計、街道表…（E4 的一部分）"><input type="checkbox" data-mod="kb" checked> 知識層 K1–K9</label>
+      <label title="圓 / 橢圓章沿弧排的店名與地址（GPU 約 0.2 秒、CPU 約 3 秒 / 頁）"><input type="checkbox" data-mod="ring" checked> 環狀章展開</label>
+      <label title="RepSVTR 再讀一次日期類欄位（E2–E4 才有）"><input type="checkbox" data-mod="rec2" checked> 第二辨識模型（RepSVTR）</label>
+      <label title="國外單據的固定欄位角色（梯度提升樹）；關掉 = 只用規則"><input type="checkbox" data-mod="kie" checked> 國外欄位角色排序器</label>
+    </div></details>
+    <span class="hint" id="runHint"></span>
+  </div>
+  <div class="progress" id="progress"></div>
+</div>
+<main>
+  <section class="left">
+    <div class="vtools">
+      <div class="pages" id="pages"></div>
+      <label><input type="checkbox" id="lyFields" checked> 欄位框</label>
+      <label><input type="checkbox" id="lyLines"> PaddleOCR 文字行（E1）</label>
+      <label><input type="checkbox" id="lyCells"> 表格儲存格</label>
+      <label><input type="checkbox" id="lyConf" checked> 信心度</label>
+      <span class="sep"></span>
+      <button class="iconbtn" id="zOut" aria-label="縮小">−</button>
+      <button class="iconbtn" id="zFit">符合寬度</button>
+      <button class="iconbtn" id="zIn" aria-label="放大">＋</button>
+    </div>
+    <div class="viewer" id="viewer">
+      <div class="empty" id="emptyL">上傳一份 PO / 發票，或點上方的範例。<br>有 GPU 時每頁約 2–5 秒，沒有 GPU 時約 1–3 分鐘（上方「執行」只勾 E1 最快）；<br>完成後右側會列出辨識出的欄位，滑鼠移到右側欄位時，這裡會框出它在文件上的位置。</div>
+      <div class="stage" id="stage" hidden><img id="pageImg" alt="上傳的文件"><svg id="ovl" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    </div>
+  </section>
+  <section class="right">
+    <div class="tabs" id="tabs"></div>
+    <div class="mdesc" id="mdesc"></div>
+    <div class="summary" id="summary"></div>
+    <div class="list" id="list"><div class="empty">還沒有結果</div></div>
+    <div class="drawer" id="drawer"></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const METHODS = ["E1", "E1b", "E2", "E3", "E4", "E5", "E6"];
+const MDESC = {
+  E1: "E1：整頁 PaddleOCR（偵測 + 辨識），再依位置把文字行指派到欄位。",
+  E1b: "E1b：對欄位 ROI 只辨識一次——最強的純 PaddleOCR 基準。",
+  E2: "E2：同一個 ROI 讀 4 次（原圖 / 去紅章 / 去紅章＋去格線 / 二值化）＋整頁 OCR，多數決。",
+  E3: "E3：E2 ＋ 依欄位型別限定字元集的 CTC 解碼與 N-best 候選，合成證據分數 ev(v)。",
+  E4: "E4：E3 ＋ 領域約束求解（數量 × 單價 = 金額、Σ 金額 = 小計、稅 5%、總計、統一編號檢核碼）。",
+  E5: "E5：E4 ＋ 知識層之後，決策模型 H2O-Lightning-4B 看圖處理剩下的歧義：有獨立證據的值（知識層、算術成立 / 推導）不問；在既有候選中選，機率 ≥ 0.5 且明顯較高（或與整頁 OCR 一致）才換；不破壞檢查碼正確的統編 / 合理日期。",
+  E6: "E6：E4 ＋ 知識層 ＋ OCRia-1（文件轉錄 VLM，獨立程序）整頁轉錄：PaddleOCR 漏掉的內容補成「VLM 補抓」，欄位保留 E4 的讀值（預設不逐欄位重讀：師大 10 張上逐欄重讀沒有提高準確率，卻佔大部分時間）。",
+  CMP: "比較：同一個欄位在各方法的結果；橘色左邊線 = 和前一個方法不同。範例頁有 GT 時以綠 / 紅標出對錯。"
+};
+const GROUPS = [["header", "表頭欄位"], ["table", "明細表"], ["totals", "合計"], ["kb", "領域知識推導（統編查登記 / 已知買受人 / 大寫 = 總計）"], ["text", "其他文字"], ["stamp", "章 / 紅字"], ["vlm", "VLM 補抓（框外內容）"]];
+const KB_SHORT = { registry_name: "統編查登記", registry_tid: "統編查登記", registry_addr: "登記地址比對", known_buyer: "已知買受人",
+  lexicon: "固定字詞", date_grammar: "日期文法", arith: "算術選擇", arith_words: "大寫 = 總計", taxid_label: "統編標籤", copy: "另一聯相同",
+  street: "街道表", date_box: "手寫日期補框" };
+const WHY_SHORT = { agree: "一致", agree_rev: "一致（VLM 字序反）", agree_page: "整頁確認", ours: "約束求解", ours_only: "只有 PaddleOCR",
+  ours_len: "PaddleOCR（VLM 超框）", ours_constraint: "約束支持", ours_digit: "PaddleOCR（數字）", ours_page: "PaddleOCR（整頁支持）",
+  ours_conf: "PaddleOCR（信心高）", vlm_fmt: "OCRia-1（格式合格）", vlm_shape: "OCRia-1（樣式合格）", vlm_digit: "OCRia-1（數字）",
+  vlm_complete: "OCRia-1（補字）", vlm_page: "OCRia-1（整頁支持）", vlm_conf: "OCRia-1（信心高）", gap: "VLM 補抓",
+  page_only: "整頁轉錄（未重讀）" };
+const WHY = { agree: "兩個讀者一致", agree_rev: "兩個讀者一致（OCRia-1 字序讀反）", agree_page: "與 OCRia-1 整頁轉錄一字不差（免重讀）",
+  ours: "採 PaddleOCR（約束求解）", ours_only: "只有 PaddleOCR 讀到", ours_len: "採 PaddleOCR（VLM 讀到框外）",
+  ours_constraint: "採 PaddleOCR（有算術 / 合計 / 大寫約束支持）", ours_digit: "採 PaddleOCR（數字，VLM 讀成相似英文字）",
+  ours_page: "採 PaddleOCR（整頁轉錄支持）", ours_conf: "採 PaddleOCR（信心較高）",
+  vlm_fmt: "採 OCRia-1（格式 / 檢查碼合格）", vlm_shape: "採 OCRia-1（長度 / 樣式合格）", vlm_digit: "採 OCRia-1（數字）",
+  vlm_complete: "採 OCRia-1（補上框外被切掉的字）", vlm_page: "採 OCRia-1（整頁轉錄支持）", vlm_conf: "採 OCRia-1（信心較高）",
+  gap: "VLM 補抓：整頁轉錄有、欄位框沒有",
+  page_only: "E6 只用 OCRia-1 整頁轉錄（補抓漏掉的內容）；這個欄位保留 PaddleOCR ＋ 知識層的讀值（師大 10 張：逐欄重讀沒有提高準確率）" };
+const COLS = [["part", "料號"], ["desc", "品名"], ["qty", "數量"], ["price", "單價"], ["amount", "金額"]];
+const S = { job: null, data: null, page: 0, method: "E5", hover: null, zoom: 1, fit: true, polling: null };
+const P = new URLSearchParams(location.search);
+
+/* ---------------- [Phase 16] 執行哪些方法 / 模組（伺服器只跑需要的部分） ---------------- */
+const RUN_KEY = "ocr-run-opts2";                      // [Phase 17] 換 key：E5 改成預設勾選，舊的選擇（GPU 模式時 E5 停用）不沿用
+const runBoxes = () => [...document.querySelectorAll("#run input[data-m]")];
+const modBoxes = () => [...document.querySelectorAll("#run input[data-mod]")];
+function runChoice() {                                // E1 一定跑；停用的（沒有 GPU 的 E6、GPU 模式的 E5）不送
+  return { methods: runBoxes().filter(b => b.dataset.m === "E1" || (b.checked && !b.disabled)).map(b => b.dataset.m),
+           modules: modBoxes().filter(b => b.checked).map(b => b.dataset.mod) };
+}
+function runLevel(ms) { return ms.some(m => ["E2", "E3", "E4", "E5", "E6"].includes(m)) ? "E4" : (ms.includes("E1b") ? "E1b" : "E1"); }
+function updateRunHint() {
+  const c = runChoice(), lv = runLevel(c.methods);
+  const t = { E1: "只跑整頁 OCR（最快；固定欄位從整頁文字抽）", E1b: "整頁 OCR ＋ 版面分析，每個欄位讀一次",
+              E4: "零 VLM 全部（E1–E4；E2–E4 的成本相同）" }[lv];
+  const add = [c.methods.includes("E5") ? "＋ E5" : "", c.methods.includes("E6") ? "＋ E6（先顯示零 VLM 的結果）" : ""].filter(Boolean).join(" ");
+  // [Phase 17] 16 GB GPU 放不下決策模型（8.7 GB）和 OCRia-1（10.5 GB）：同一份文件先跑完所有頁的 E5，再換 OCRia-1 跑 E6
+  // 實測（RTX 5060 Ti 16 GB）：決策模型 → OCRia-1（載入 ＋ 編譯）約 90 秒；下一份文件的 E5 換回決策模型約 45 秒
+  const swap = c.methods.includes("E5") && c.methods.includes("E6") ? "；E5 與 E6 輪流使用 GPU：每份文件多約 90 秒換成 OCRia-1、下一份 E5 換回約 45 秒" : "";
+  $("#runHint").textContent = `→ ${t}${add ? " " + add : ""}${swap}`;
+  try {
+    localStorage.setItem(RUN_KEY, JSON.stringify({ m: Object.fromEntries(runBoxes().filter(b => !b.disabled).map(b => [b.dataset.m, b.checked])),
+                                                   mod: Object.fromEntries(modBoxes().map(b => [b.dataset.mod, b.checked])) }));
+  } catch (e) { /* 私密視窗等：不記住也沒關係 */ }
+}
+function restoreRun() {
+  try {
+    const s = JSON.parse(localStorage.getItem(RUN_KEY) || "null"); if (!s) return;
+    S.savedE5 = !!(s.m && "E5" in s.m);                // 使用者自己選過 E5 → 沒有 GPU 時也不改掉
+    runBoxes().forEach(b => { if (b.dataset.m !== "E1" && s.m && b.dataset.m in s.m) b.checked = s.m[b.dataset.m]; });
+    modBoxes().forEach(b => { if (s.mod && b.dataset.mod in s.mod) b.checked = s.mod[b.dataset.mod]; });
+  } catch (e) { /* 讀不到就用預設 */ }
+}
+function addRun(fd) {
+  const c = runChoice();
+  fd.append("methods", c.methods.join(",")); fd.append("modules", c.modules.length ? c.modules.join(",") : "none");
+  fd.append("use_decider", c.methods.includes("E5")); fd.append("use_vlm", c.methods.includes("E6"));
+}
+restoreRun();
+[...runBoxes(), ...modBoxes()].forEach(b => b.addEventListener("change", updateRunHint));
+updateRunHint();
+
+/* ---------------- 狀態列 ---------------- */
+async function health() {
+  try {
+    const h = await (await fetch("/api/health")).json();
+    const eng = String(h.engine).startsWith("就緒"), dec = String(h.decider).startsWith("就緒"), vlm = String(h.vlm).startsWith("就緒");
+    // [Phase 16] 自動判斷的裝置：PaddleOCR 載入後才知道（Paddle 看得到 GPU → GPU，否則 CPU）
+    // [Phase 18] 沒有 NVIDIA GPU 時的加速後端（OpenVINO：CPU / Intel 內顯 / NPU）
+    const ACC = { openvino: "OpenVINO 加速", igpu: "Intel 內顯", npu: "NPU" };
+    const dev = !h.device ? "偵測中" : (String(h.device).startsWith("gpu") ? `GPU（${esc(h.gpu || h.device)}）`
+      : `CPU（沒有可用的 NVIDIA GPU${ACC[h.accel] ? "；" + ACC[h.accel] : ""}）`);
+    const lan = (h.lan_urls || []).length ? `<span class="dot ok"></span>區網：${h.lan_urls.map(u => `<a href="${esc(u)}" style="color:inherit">${esc(u)}</a>`).join("、")}` : "";
+    const mem = h.low_mem ? `<span class="dot wait"></span>記憶體 ${esc(h.ram_gb)} GB：模型輪流載入（用完就放掉）` : "";
+    $("#status").innerHTML = `<span class="dot ${h.device ? "ok" : "wait"}"></span>裝置：${dev}` + mem + lan +
+      `<span class="dot ${eng ? "ok" : "wait"}"></span>PaddleOCR：${esc(h.engine)}` +
+      (h.decider_available === false ? "" : `<span class="dot ${dec ? "ok" : "wait"}"></span>決策模型：${esc(h.decider)}`) +
+      `<span class="dot ${vlm ? "ok" : "wait"}"></span>OCRia-1（E6）：${esc(h.vlm)}`;
+    // [Phase 17] 裝置確定後才判斷（GPU 版 PaddleOCR 載入前 cuda 還不知道）：沒有 GPU → E5 預設不勾（CPU 每次推論約 36 秒）
+    if (h.device && !h.cuda && !S.decInit) { S.decInit = true; if (!S.savedE5) $("#useDec").checked = false; }
+    if (h.decider_available === false) {             // 找不到 torch 環境（只裝了 GPU 版 PaddleOCR 的環境）：E5 不能用
+      const d = $("#useDec"); d.checked = false; d.disabled = true; d.parentElement.title = h.decider;
+    }
+    if (eng && !h.cuda) {                            // [Phase 16] 沒有可用的 GPU：E6（OCRia-1，約 10 GB VRAM）不提供
+      const v = $("#useVlm"); v.checked = false; v.disabled = true;
+      v.parentElement.title = "這台電腦沒有可用的 GPU（或驅動 / CUDA 不能用）：E6（OCRia-1）需要 NVIDIA GPU，約 10 GB VRAM";
+    }
+    updateRunHint();
+    const busy = /載入|編譯|啟動/.test(String(h.vlm) + String(h.engine) + String(h.decider));
+    if (!eng || busy) setTimeout(health, 3000);
+  } catch (e) { $("#status").textContent = "伺服器沒有回應"; setTimeout(health, 5000); }
+}
+
+/* ---------------- 上傳 / 範例 ---------------- */
+async function loadSamples() {
+  const list = await (await fetch("/api/samples")).json();
+  for (const s of list) {
+    const b = document.createElement("button");
+    b.className = "chip"; b.textContent = s.title; b.title = s.note;
+    b.onclick = () => startSample(s.name);
+    $("#samples").appendChild(b);
+  }
+}
+async function startSample(name) {
+  const fd = new FormData(); addRun(fd);
+  const r = await fetch(`/api/samples/${name}`, { method: "POST", body: fd });
+  const j = await r.json(); follow(j.job_id);
+}
+async function upload(file) {
+  if (!file) return;
+  const fd = new FormData(); fd.append("file", file); addRun(fd);
+  setProgress(`上傳 ${esc(file.name)}…`, true);
+  const r = await fetch("/api/jobs", { method: "POST", body: fd });
+  const j = await r.json();
+  if (!r.ok) { setProgress(`⚠ ${esc(j.detail || r.statusText)}`, false); return; }
+  follow(j.job_id);
+}
+$("#file").onchange = e => upload(e.target.files[0]);
+const drop = $("#drop");
+["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+document.addEventListener("drop", e => upload(e.dataTransfer.files[0]));
+drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") $("#file").click(); });
+
+function setProgress(html, busy) { $("#progress").innerHTML = (busy ? '<span class="spinner"></span>' : "") + `<span>${html}</span>`; }
+
+function follow(id) {
+  S.job = id; history.replaceState(null, "", `?job=${id}`);
+  clearTimeout(S.polling); poll();
+}
+async function poll() {
+  const r = await fetch(`/api/jobs/${S.job}`);
+  if (!r.ok) { setProgress("⚠ 找不到這個工作（伺服器重新啟動後會清空）", false); return; }
+  const j = await r.json();
+  const same = S.data && S.data.id === j.id;            // 同一份文件的部分結果已經畫過 → 保留目前的頁
+  if (j.status === "done") {
+    setProgress(`✓ ${esc(j.name)}：完成，共 ${j.n_pages} 頁，用時 ${j.elapsed} 秒`, false);
+    S.page = Math.min(same ? S.page : (+P.get("p") || 0), j.n_pages - 1); S.data = j; S.renderKey = null; render(); return;
+  }
+  if (j.status === "error") { setProgress(`⚠ 失敗：${esc(j.error)}`, false); return; }
+  if (j.pages && j.pages.length) {                      // [Phase 16] 已完成的頁先顯示（E6 還在跑時是零 VLM 的結果，完成後自動更新）
+    const key = j.pages.length + "|" + j.pages.map(p => p.summary.pending || "").join(",");
+    if (key !== S.renderKey) {
+      S.renderKey = key; S.page = Math.min(same ? S.page : (+P.get("p") || 0), j.pages.length - 1); S.data = j; render();
+    }
+  }
+  const wait = j.status === "queued" ? `排隊中（前面還有 ${j.ahead} 份）` : `${esc(j.stage)}（${j.running_for ?? 0} 秒）`;
+  setProgress(`${esc(j.name)}：${wait}${j.pages && j.pages.length ? "｜已完成的部分先顯示" : ""}`, true);
+  S.polling = setTimeout(poll, 1000);
+}
+
+/* ---------------- 繪製 ---------------- */
+function pageData() { return S.data.pages[S.page]; }
+// [Phase 16] 這份文件（這一頁）有沒有跑方法 m：依伺服器的執行計畫；E6 還在跑時算「沒有」（顯示「執行中」）
+function pendingOf(m) { const d = S.data && pageData(); return !!(d && d.summary && String(d.summary.pending || "").split(",").includes(m)); }
+function ran(m) {
+  if (pendingOf(m)) return false;
+  const p = S.data.plan;
+  if (!p) return (m !== "E5" || S.data.use_decider) && (m !== "E6" || S.data.use_vlm);       // 舊版伺服器 / 舊的工作
+  return p.methods.includes(m);
+}
+function bestMethod() { return [...METHODS].reverse().find(ran) || "E1"; }
+function render() {
+  const pg = $("#pages"); pg.innerHTML = "";
+  if (S.data.n_pages > 1) S.data.pages.forEach((_, i) => {
+    const b = document.createElement("button"); b.className = "iconbtn" + (i === S.page ? " on" : "");
+    b.textContent = `第 ${i + 1} 頁`; b.onclick = () => { S.page = i; closeDrawer(); render(); }; pg.appendChild(b);
+  });
+  if (!S.methodChosen || (S.method !== "CMP" && !ran(S.method))) S.method = bestMethod();
+  if (P.get("m")) { S.method = P.get("m"); P.delete("m"); }
+  renderViewer(); renderTabs(); renderPanel();
+  if (P.get("hover")) { highlight(+P.get("hover"), "list"); P.delete("hover"); }
+  if (P.get("detail")) { openDetail(+P.get("detail")); P.delete("detail"); }
+}
+function renderViewer() {
+  const d = pageData();
+  $("#emptyL").hidden = true; $("#stage").hidden = false;
+  const img = $("#pageImg"); img.src = `/api/jobs/${S.job}/page/${S.page}.png`;
+  const svg = $("#ovl"); svg.setAttribute("viewBox", `0 0 ${d.width} ${d.height}`); svg.setAttribute("preserveAspectRatio", "none");
+  let h = "";
+  h += `<g id="lyCellsG">${d.cells.map(c => `<rect class="cbox" x="${c[0]}" y="${c[1]}" width="${c[2] - c[0]}" height="${c[3] - c[1]}"/>`).join("")}</g>`;
+  h += `<g id="lyLinesG">${d.lines.map(l => `<rect class="lbox" x="${l.box[0]}" y="${l.box[1]}" width="${l.box[2] - l.box[0]}" height="${l.box[3] - l.box[1]}"><title>${esc(l.text)}（${l.score}）</title></rect>`).join("")}</g>`;
+  const boxed = d.fields.filter(f => f.roi);                 // VLM 補抓找不到對應文字行時沒有框
+  h += `<g id="lyFieldsG">${boxed.map(f => {
+    const [x0, y0, x1, y1] = f.roi; const rv = needsReview(f) ? " review" : "";
+    return `<g class="fbox g-${f.group}${rv}" data-id="${f.id}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"/></g>`;
+  }).join("")}</g>`;
+  const m = curMethod(), fs = Math.max(11, d.width / 110);
+  h += `<g id="lyConfG" class="cfg">${boxed.map(f => {                 // 信心度：框的右上角
+    const c = confOf(f, m); if (c == null || f.values[m] == null) return "";
+    return `<text class="${confCls(c)}" x="${f.roi[2]}" y="${f.roi[1] - 2}" text-anchor="end" style="font-size:${fs}px">${Math.round(c * 100)}%</text>`;
+  }).join("")}</g>`;
+  svg.innerHTML = h;
+  svg.querySelectorAll(".fbox").forEach(g => {
+    g.addEventListener("mouseenter", () => highlight(+g.dataset.id, "doc"));
+    g.addEventListener("mouseleave", () => highlight(null));
+    g.addEventListener("click", () => openDetail(+g.dataset.id));
+  });
+  applyLayers(); applyZoom();
+}
+function applyLayers() {
+  for (const [k, id] of [["lyFields", "lyFieldsG"], ["lyLines", "lyLinesG"], ["lyCells", "lyCellsG"], ["lyConf", "lyConfG"]]) {
+    const g = document.getElementById(id); if (g) g.style.display = $("#" + k).checked ? "" : "none";
+  }
+}
+["lyFields", "lyLines", "lyCells", "lyConf"].forEach(k => $("#" + k).onchange = applyLayers);
+function applyZoom() {
+  if (!S.data) return;
+  const d = pageData(), v = $("#viewer");
+  if (S.fit) S.zoom = (v.clientWidth - 32) / d.width;
+  $("#stage").style.width = `${Math.round(d.width * S.zoom)}px`;
+}
+$("#zFit").onclick = () => { S.fit = true; applyZoom(); };
+$("#zIn").onclick = () => { S.fit = false; S.zoom *= 1.25; applyZoom(); };
+$("#zOut").onclick = () => { S.fit = false; S.zoom /= 1.25; applyZoom(); };
+window.addEventListener("resize", () => S.fit && applyZoom());
+
+function renderTabs() {
+  const t = $("#tabs"); t.innerHTML = "";
+  for (const m of [...METHODS, "CMP"]) {
+    const b = document.createElement("button"); b.className = "tab" + (S.method === m ? " on" : "");
+    b.textContent = m === "CMP" ? "比較各方法" : m; b.title = MDESC[m];
+    if (m !== "CMP" && !ran(m)) {                      // [Phase 16] 沒跑的方法：停用；E6 還在跑：顯示「執行中」
+      b.disabled = true;
+      if (pendingOf(m)) { b.textContent = `${m}（執行中）`; b.title = `${m} 還在執行，完成後自動更新`; }
+      else b.title = "這份文件沒有執行這個方法（上方「執行」可以勾選）";
+    }
+    b.onclick = () => { S.method = m; S.methodChosen = true; closeDrawer(); renderTabs(); renderPanel(); renderViewer(); };
+    t.appendChild(b);
+  }
+  $("#mdesc").textContent = MDESC[S.method];
+}
+
+/* ---------------- 旗標 / 信心度 ---------------- */
+function curMethod() { return S.method === "CMP" ? bestMethod() : S.method; }
+function gateOf(f) { return f.gate[curMethod()] || null; }
+function confOf(f, m) { return f.conf ? f.conf[m] : null; }
+function confCls(c) { return c >= 0.9 ? "hi" : c >= 0.7 ? "mid" : "lo"; }
+function confBadge(f, m) {
+  const c = confOf(f, m);
+  if (c == null || f.values[m] == null) return "";
+  return `<span class="conf ${confCls(c)}" title="信心度（${m}）：${(c * 100).toFixed(1)}%。算法見點開後的「信心度」段落">${Math.round(c * 100)}%</span>`;
+}
+function needsReview(f) {
+  const m = curMethod();
+  if (m === "E6") { const c = confOf(f, m); return c != null && c < 0.9; }
+  const g = gateOf(f); return g ? !g.accept : false;
+}
+function badges(f, m) {
+  const out = [];
+  const base = f.vlm ? f.vlm.base : (S.data.use_decider ? "E5" : "E4");
+  const fm = m === "E6" ? base : m;
+  const fl = fm === "E5" ? f.flags.E5 : (fm === "E4" ? f.flags.E4 : null);
+  if (m === "E6" && f.vlm) out.push(`<span class="bdg vlm" title="${esc(WHY[f.vlm.why] || f.vlm.why)}｜OCRia-1 讀值：${esc(f.vlm.text || "（空）")}（VLM 信心 ${(f.vlm.conf * 100).toFixed(1)}%）">${esc(WHY_SHORT[f.vlm.why] || f.vlm.why)}</span>`);
+  if (f.ring) out.push(`<span class="bdg dec" title="環狀章：橢圓偵測 → 極座標展開成直條 → 一般 OCR（det ＋ rec）">環狀章展開</span>`);
+  else if (f.geometric) out.push(`<span class="bdg dec" title="由勾選區的墨水量判斷（不經文字辨識）">幾何判斷</span>`);
+  if (fl && fl.kb) {
+    const ki = (f.kb_info || {})[fm] || {};
+    out.push(`<span class="bdg kb" title="領域知識（零 VLM / 零 LLM）：${esc(ki.note || fl.kb)}${ki.from ? `｜原讀值：${esc(ki.from)}` : "｜推導欄位（不是讀出來的）"}">${esc(KB_SHORT[fl.kb] || fl.kb)}</span>`);
+  }
+  if (fl && fl.receipt) out.push(`<span class="bdg der" title="收銀機發票算術：Σ 單價×數量 = 小計 = 現金、收錢 − 現金 = 找零">算術修正</span>`);
+  if (fl && fl.derived) out.push(`<span class="bdg der" title="這個值不是讀出來的，而是由約束（算術 / 合計）推導出來">推導</span>`);
+  if (fl && fl.row_ok === false && f.group === "table") out.push(`<span class="bdg viol" title="這一列 數量 × 單價 ≠ 金額（可能是廠商自己算錯）">列不平衡</span>`);
+  if (fl && fl.doc_ok === false && f.group === "totals") out.push(`<span class="bdg viol" title="Σ金額、稅 5%、總計 至少一條不成立">合計不符</span>`);
+  if (m === "E5" && f.decider) {
+    const d = f.decider;
+    const p = d.kind === "choice" ? Math.max(...d.probs) : d.p_yes;
+    const tag = d.mode === "after_kb" ? (d.accepted ? "改值" : "不換") : "";      // [Phase 17] 知識層之後的決策（decider_kb.py）
+    out.push(`<span class="bdg dec" title="決策模型：${d.kind === "choice" ? "選擇題" : "驗證題"}${d.why ? "｜" + esc(d.why) : ""}">決策模型${tag} ${(p * 100).toFixed(0)}%</span>`);
+  }
+  const g = f.gate[fm];
+  if (m !== "E6" && g && !g.accept) out.push(`<span class="bdg rev" title="${g.uncalibrated ? "文字欄位不在閘門的校準範圍（基準集只有數字 / 代碼欄位），一律建議人工確認" : g.violation ? "違反格式、列算術或合計檢查，不自動接受" : `閘門分數 ${g.score.toFixed(3)} < θ ${g.theta?.toFixed(3)}（α = 1%）`}">建議人工確認</span>`);
+  if (f.correct) out.push(f.correct[m] ? `<span class="bdg ok" title="GT：${esc(f.gt.value)}">✓ GT</span>` : `<span class="bdg bad" title="GT：${esc(f.gt.value)}">✗ GT ${esc(f.gt.value)}</span>`);
+  return out.join("");
+}
+function val(f, m) {
+  const v = f.values[m];
+  if (!ran(m)) return `<span class="fval none">（${pendingOf(m) ? "執行中" : "未執行"}）</span>`;
+  return v == null || v === "" ? `<span class="fval none">（讀不到）</span>` : `<span class="fval">${esc(v)}</span>`;
+}
+
+/* ---------------- 右側面板 ---------------- */
+function renderPanel() {
+  const d = pageData(), sm = d.summary, L = $("#list");
+  const parts = [`欄位 <b>${sm.n_fields}</b>`, `明細列 <b>${sm.n_rows}</b>`,
+    `版面 <b>${sm.layout_mode === "grid" ? `格線（${sm.n_cells} 格）` : "文字行"}</b>`];
+  if (sm.doc_ok_E4 !== null && sm.doc_ok_E4 !== undefined) parts.push(`E4 合計檢查 <b>${sm.doc_ok_E4 ? "成立" : "不成立"}</b>`);
+  parts.push(`時間 <b>${Object.entries(sm.timing).filter(([k]) => !k.includes("次數")).map(([k, v]) => `${k} ${v}s`).join("、")}</b>`);
+  if (sm.use_vlm) parts.push(`E6 VLM 補抓 <b>${sm.n_vlm_gap}</b> 段`);
+  if (sm.gt) parts.push(`GT 對到 <b>${sm.gt.n_matched}/${sm.gt.n_gt}</b>；準確率 ${METHODS.filter(m => ran(m) && m !== "E6").map(m => `${m} <b>${sm.gt.accuracy[m] == null ? "—" : (sm.gt.accuracy[m] * 100).toFixed(1) + "%"}</b>`).join("　")}`);
+  if (sm.plan) parts.push(`執行 <b>${esc(sm.plan.methods ? sm.plan.methods.join("、") : sm.plan.upto)}</b>${["kb", "ring", "rec2", "kie"].filter(k => sm.plan[k] === false).length ? `（關閉：${["kb", "ring", "rec2", "kie"].filter(k => sm.plan[k] === false).map(k => ({kb: "知識層", ring: "環狀章", rec2: "第二辨識模型", kie: "國外排序器"})[k]).join("、")}）` : ""}`);
+  if (sm.pending) parts.push(`<b>${esc(String(sm.pending).replace(/,/g, "、"))} 執行中</b>：先顯示已完成的結果，完成後自動更新`);
+  $("#summary").innerHTML = parts.map(p => `<span>${p}</span>`).join("");
+  if (S.method === "CMP") { L.innerHTML = compareTable(d); bindRows(L); return; }
+  const m = S.method; let h = schemaCard(d, m);
+  h += `<details class="allf"${S.allOpen ? " open" : ""}><summary>全部欄位（除錯用：版面分析找到的每一格，${d.fields.length} 個）</summary>`;
+  for (const [g, title] of GROUPS) {
+    const fs = d.fields.filter(f => f.group === g);
+    if (!fs.length) continue;
+    h += `<div class="gtitle"><i style="background:var(--c-${g})"></i>${title}（${fs.length}）</div>`;
+    if (g === "table") h += itemsTable(fs, m);
+    else h += fs.map(f => `<div class="frow" tabindex="0" data-id="${f.id}">${confBadge(f, m)}<span class="flab">${esc(f.label)}</span>${val(f, m)}<span class="badges">${badges(f, m)}</span></div>`).join("");
+  }
+  h += `</details>`;
+  h += `<p class="note">右上角百分比 = 信心度（綠 ≥ 90%、橘 70–90%、紅 &lt; 70%）。框線顏色：<span style="color:var(--c-header)">表頭</span>、<span style="color:var(--c-table)">明細</span>、<span style="color:var(--c-totals)">合計</span>、<span style="color:var(--c-text)">其他文字</span>、<span style="color:var(--c-stamp)">章 / 紅字</span>、<span style="color:var(--c-vlm)">VLM 補抓</span>；虛線 = 建議人工確認（E6：信心度 &lt; 90%；E4 / E5：閘門）。點欄位可看裁切圖、候選證據、兩個讀者的讀值與信心度的算法。</p>`;
+  L.innerHTML = h; bindRows(L);
+  const det = L.querySelector("details.allf"); if (det) det.ontoggle = () => { S.allOpen = det.open; };
+  const cp = L.querySelector("#schCopy");
+  if (cp) cp.onclick = async () => {
+    const sc = (d.schema_by || {})[m] || d.schema;
+    try { await navigator.clipboard.writeText(sc.text); cp.textContent = "已複製"; } catch (e) { cp.textContent = "無法複製"; }
+    setTimeout(() => { cp.textContent = "複製文字"; }, 1500);
+  };
+  const rb = L.querySelector("#schRemember");
+  if (rb) rb.onclick = async () => {
+    if (!confirm("確認這張單據的固定欄位都正確？記住後，之後同版型的單據會依這張的欄位位置自動對位。")) return;
+    try {
+      const r = await fetch(`/api/jobs/${S.job}/remember/${S.page}`, { method: "POST" });
+      const j = await r.json();
+      rb.textContent = r.ok ? `已記住（${j.slots.length} 欄；共 ${j.n_templates} 個版型）` : (j.detail || "無法記住");
+    } catch (e) { rb.textContent = "無法記住"; }
+  };
+  L.querySelectorAll("[data-fid]").forEach(el => { el.onclick = () => { const r = L.querySelector(`[data-id="${el.dataset.fid}"]`); if (r) { if (det) det.open = true; r.scrollIntoView({ block: "center" }); r.focus(); } }; });
+}
+/* [Phase 14] 核銷固定欄位：只顯示核銷 / 審核需要的欄位（schema.py；只挑選與檢查，不產生新字） */
+function schemaCard(d, m) {
+  const sc = (d.schema_by || {})[m] || d.schema;
+  if (!sc) return "";
+  if (sc.error) return `<div class="sch"><div class="issues">固定欄位抽取失敗：${esc(sc.error)}</div></div>`;
+  const okOf = {};
+  for (const c of sc.checks) for (const [k, kw] of [["invoice_no", "發票號碼"], ["seller_tax_id", "賣方統編"], ["buyer_tax_id", "買受人統編"],
+    ["total", "總計"], ["tax", "稅額"], ["total_words", "中文大寫"]]) if (c.check.includes(kw) && c.ok !== null) (okOf[k] = okOf[k] || []).push(c);
+  const tp = sc.template ? `｜版型記憶：${esc(sc.template.name)}（相似度 ${sc.template.sim}）` : "";
+  let h = `<div class="sch"><div class="sch-h"><b>核銷固定欄位</b><span class="note">${esc(sc.doc_type)}｜${esc(sc.system)}${tp}</span><span class="sep"></span>` +
+    `<button class="iconbtn" id="schRemember" title="確認這張的固定欄位無誤後按下：記住這個版型的欄位位置，之後同版型的單據自動對位（版型記憶）">記住此版型</button>` +
+    `<button class="iconbtn" id="schCopy" title="複製「欄位: 值」純文字">複製文字</button></div><table>`;
+  for (const s of sc.slots) {
+    if (s.value == null && s.na) continue;
+    const cks = okOf[s.key] || [];
+    const mark = s.value == null ? "" : cks.length ? (cks.every(c => c.ok) ? ` <span class="ok" title="${esc(cks.map(c => c.check + "：" + c.note).join("；"))}">✓</span>`
+      : ` <span class="bad" title="${esc(cks.map(c => c.check + "：" + c.note).join("；"))}">✗</span>`) : "";
+    const v = s.value == null ? `<span class="none">（未找到）</span>` : esc(s.display);
+    h += `<tr><td class="k">${esc(s.label)}</td><td class="v"${s.fid != null ? ` data-fid="${s.fid}" style="cursor:pointer"` : ""}>${v}${mark}` +
+      (s.rule ? `<span class="rule">${esc(s.rule)}${s.conf ? `（信心 ${(s.conf * 100).toFixed(0)}%）` : ""}${s.registry_name && s.registry_name !== s.value ? `｜登記名稱：${esc(s.registry_name)}` : ""}</span>` : "") + `</td></tr>`;
+  }
+  if (sc.items && sc.items.length) {
+    h += `<tr><td class="k">品項</td><td class="v">` + sc.items.map((it, i) =>
+      `${i + 1}. ${esc([it.part, it.desc, it.spec].filter(Boolean).join(" ") || "（品名未讀到）")}${it.qty ? ` × ${esc(it.qty)}` : ""}${it.price ? ` @ ${esc(it.price)}` : ""}${it.amount ? ` = ${esc(it.amount)}` : ""}${it.row_ok === false ? ' <span class="bad">✗</span>' : ""}`).join("<br>") + `</td></tr>`;
+  }
+  h += `</table>`;
+  const bad = sc.checks.filter(c => c.ok === false), ask = sc.checks.filter(c => c.ok === null);
+  if (sc.missing.length || bad.length || ask.length)
+    h += `<div class="issues">待確認：${[...sc.missing.map(x => "缺 " + x), ...bad.map(c => `${c.check}（${c.note}）`), ...ask.map(c => `${c.check}（${c.note}）`)].map(esc).join("；")}</div>`;
+  // [Phase 19] 文件上所有的 key → value（通用配對 kv_link.py：不只固定欄位；每個 key 都要有值，找不到的標出來）
+  const HOW = { inline: "同一行", right: "同一列右邊", below: "下方", column: "同一欄（合計列）", left: "同一列左邊" };
+  const prs = sc.pairs || [];
+  if (prs.length) {
+    const miss = prs.filter(p => p.value == null).length;
+    h += `<details class="kv"><summary>文件上所有的 key → value（${prs.length} 組${miss ? `；<span class="bad">${miss} 個 key 沒找到值</span>` : ""}）</summary><table>` +
+      prs.map(p => `<tr><td class="k">${esc(p.key)}</td><td class="v">${p.value == null ? '<span class="bad">（沒有找到值）</span>' : esc(p.value)}` +
+        `<span class="rule">${esc(HOW[p.how] || "")}</span></td></tr>`).join("") + `</table></details>`;
+  }
+  return h + `</div>`;
+}
+function itemsTable(fs, m) {
+  const rows = [...new Set(fs.map(f => f.row))].sort((a, b) => a - b);
+  const cols = COLS.filter(([k]) => fs.some(f => f.key.endsWith("." + k)));
+  let h = `<table class="items"><thead><tr><th>#</th>${cols.map(([, t]) => `<th>${t}</th>`).join("")}</tr></thead><tbody>`;
+  for (const r of rows) {
+    h += `<tr><td>${r + 1}</td>`;
+    for (const [k] of cols) {
+      const f = fs.find(x => x.row === r && x.key.endsWith("." + k));
+      h += f ? `<td class="cell" tabindex="0" data-id="${f.id}">${confBadge(f, m)}${val(f, m)}<div class="badges">${badges(f, m)}</div></td>` : "<td></td>";
+    }
+    h += "</tr>";
+  }
+  return h + "</tbody></table>";
+}
+function usedMethods() { return METHODS.filter(ran); }
+function compareTable(d) {
+  const ms = usedMethods();
+  let h = `<table class="cmp"><thead><tr><th>欄位</th>${ms.map(m => `<th>${m}</th>`).join("")}${d.summary.gt ? "<th>GT</th>" : ""}</tr></thead><tbody>`;
+  for (const [g] of GROUPS) for (const f of d.fields.filter(x => x.group === g)) {
+    h += `<tr data-id="${f.id}"><td class="flab">${esc(f.label)}</td>`;
+    ms.forEach((m, i) => {
+      const v = f.values[m] ?? "—", prev = i ? f.canon[ms[i - 1]] : f.canon[m];
+      const cls = [i && f.canon[m] !== prev ? "chg" : "", f.correct ? (f.correct[m] ? "right-ans" : "wrong-ans") : ""].join(" ");
+      h += `<td class="${cls}">${esc(v)}</td>`;
+    });
+    if (d.summary.gt) h += `<td>${f.gt ? esc(f.gt.value) : ""}</td>`;
+    h += "</tr>";
+  }
+  return h + "</tbody></table>";
+}
+function bindRows(root) {
+  root.querySelectorAll("[data-id]").forEach(el => {
+    el.addEventListener("mouseenter", () => highlight(+el.dataset.id, "list"));
+    el.addEventListener("mouseleave", () => highlight(null));
+    el.addEventListener("focus", () => highlight(+el.dataset.id, "list"));
+    el.addEventListener("click", () => openDetail(+el.dataset.id));
+    el.addEventListener("keydown", e => { if (e.key === "Enter") openDetail(+el.dataset.id); });
+  });
+}
+
+/* ---------------- 滑鼠連動 ---------------- */
+function highlight(id, source) {
+  document.querySelectorAll(".hl").forEach(e => e.classList.remove("hl"));
+  document.querySelectorAll(".tag").forEach(e => e.remove());
+  S.hover = id;
+  if (id === null || id === undefined || isNaN(id)) return;
+  const f = pageData().fields[id]; if (!f) return;
+  document.querySelectorAll(`[data-id="${id}"]`).forEach(e => e.classList.add("hl"));
+  if (!f.roi) return;                                          // VLM 補抓：沒有對應的框
+  const d = pageData(), st = $("#stage");
+  const tag = document.createElement("div"); tag.className = "tag";
+  const m = curMethod();
+  tag.innerHTML = `${esc(f.label)}<b>${esc(f.values[m] ?? "（讀不到）")}</b>`;
+  tag.style.left = `${(f.roi[0] / d.width) * 100}%`; tag.style.top = `${(f.roi[1] / d.height) * 100}%`;
+  st.appendChild(tag);
+  if (source === "list") {                                     // 右側 → 左側：框不在畫面內就捲過去
+    const v = $("#viewer"), scale = st.clientWidth / d.width;
+    const top = st.offsetTop + f.roi[1] * scale, bot = st.offsetTop + f.roi[3] * scale;
+    const left = st.offsetLeft + f.roi[0] * scale;
+    if (top < v.scrollTop + 30 || bot > v.scrollTop + v.clientHeight - 20)
+      v.scrollTo({ top: top - v.clientHeight / 3, behavior: "smooth" });
+    if (left < v.scrollLeft || left > v.scrollLeft + v.clientWidth - 60)
+      v.scrollTo({ left: left - 40, behavior: "smooth" });
+  } else if (source === "doc") {                               // 左側 → 右側：把對應的列捲進畫面
+    const el = document.querySelector(`#list [data-id="${id}"]`);
+    if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+/* ---------------- 詳情 ---------------- */
+function closeDrawer() { $("#drawer").classList.remove("open"); }
+function bar(label, p, win, title, txt) {
+  return `<div class="barrow${win ? " win" : ""}" title="${esc(title || "")}"><span>${esc(label)}</span><span class="b"><i style="width:${Math.max(2, p * 100)}%"></i></span><span>${txt ?? (p * 100).toFixed(1) + "%"}</span></div>`;
+}
+function openDetail(id) {
+  const f = pageData().fields[id]; if (!f) return;
+  highlight(id, "list");
+  const ms = usedMethods();
+  let h = `<button class="iconbtn close" onclick="closeDrawer()">✕ 關閉</button><h2>${esc(f.label)}</h2>
+    <div class="note">key = ${esc(f.key)}｜型別 = ${esc(f.type)}｜ROI = ${f.roi ? `[${f.roi.join(", ")}]` : "（無）"}｜紅章像素比例 ${(f.red_ratio * 100).toFixed(1)}%${f.gt ? `｜GT = <b>${esc(f.gt.value)}</b>` : ""}</div>
+    <h3>各方法的結果與信心度</h3><table class="kv"><tr>${ms.map(m => `<th>${m}</th>`).join("")}</tr><tr>${ms.map(m => `<td class="${f.correct ? (f.correct[m] ? "right-ans" : "wrong-ans") : ""}">${esc(f.values[m] ?? "—")}</td>`).join("")}</tr>
+    <tr>${ms.map(m => `<td>${confOf(f, m) == null ? "—" : (confOf(f, m) * 100).toFixed(1) + "%"}</td>`).join("")}</tr></table>`;
+  if (f.kb_info && Object.keys(f.kb_info).length) {
+    h += `<h3>領域知識層（零 VLM / 零 LLM）</h3><table class="kv"><tr><th>方法</th><th>規則</th><th>原讀值</th><th>新值</th><th>信心</th></tr>` +
+      Object.entries(f.kb_info).map(([s, k]) => `<tr><td>${s}</td><td>${esc(KB_SHORT[k.rule] || k.rule)}</td><td>${esc(k.from ?? "（推導欄位）")}</td>
+        <td>${esc(f.values[s] ?? "—")}</td><td>${((f.kb_conf || {})[s] * 100).toFixed(0)}%</td></tr><tr><td colspan="5" class="note">${esc(k.note || "")}</td></tr>`).join("") +
+      `</table><p class="note">只在既有的讀值候選（整頁 OCR、各軌讀值、N-best）中選擇，或由約束 / 查表推導（財政部營業登記資料、已知買受人、大寫 = 總計），不會生成新字。信心度是規則的經驗值，沒有校準。</p>`;
+  }
+  if (f.vlm) {
+    const v = f.vlm;
+    h += `<h3>E6 雙讀者融合</h3><table class="kv"><tr><th>PaddleOCR（${esc(v.base)}）</th><th>OCRia-1</th><th>VLM 信心</th><th>決定</th></tr>
+      <tr><td>${esc(f.values[v.base] ?? "—")}</td><td>${esc(v.text || "（空 / 只描述圖片）")}</td><td>${(v.conf * 100).toFixed(1)}%</td><td>${esc(WHY[v.why] || v.why)}</td></tr></table>
+      <p class="note">信心度：PaddleOCR 側 pA = ${v.base} 的信心（數值欄位 = 閘門的校準機率；文字欄位 = rec 分數 × 與整頁 OCR 是否一致）；
+      OCRia-1 側 pB = 生成的內容 token 機率的幾何平均。兩者一致：1 − (1 − pA)(1 − pB)；不一致：採用方的相對勝算
+      p(1 − q) / [p(1 − q) + q(1 − p)]；VLM 補抓：0.9 × pB。</p>`;
+  }
+  if (!f.tracks.length) { $("#drawer").innerHTML = h; $("#drawer").classList.add("open"); $("#drawer").scrollTop = 0; return; }
+  h += `<h3>E1b–E3：${f.tracks.filter(t => t.name !== "R2").length} 條 TTA 軌道（只辨識，不偵測）</h3><div class="tracks">`;
+  f.tracks.forEach((t, i) => {
+    const r2 = t.name === "R2";                        // [Phase 15] 第二辨識模型的讀值（沒有另外存裁切圖）
+    h += `<div class="track">${r2 ? "" : `<img src="/api/jobs/${S.job}/crop/${S.page}/${id}/${i}.png" alt="${esc(t.name)}">`}
+      <div class="t"><b>${r2 ? "R2 第二辨識模型（RepSVTR；框上下多留 20%）" : ["T0 原圖", "T1 去紅章", "T2 去紅章＋去格線", "T3 Otsu 二值化"][i]}</b><br>${r2 ? "RepSVTR" : "PaddleOCR"}：${esc(t.raw) || "（空）"}（分數 ${t.score}）<br>
+      限定字元集：${esc(t.con) || "（空）"}｜最小 margin ${t.min_margin}<br>N-best：${t.nbest.map(([s, d]) => `${esc(s)} (${d})`).join("、")}</div></div>`;
+  });
+  h += `</div><h3>E3 候選證據 ev(v)（4 條軌道各 1 票、N-best 各 ≤ 0.5 票、整頁 OCR 0.5 票）</h3>`;
+  const evMax = Math.max(...f.ev.map(e => e[1]), 4.5);
+  h += f.ev.map((e, i) => bar(e[2], e[1] / evMax, i === 0, `ev = ${e[1]}（最大 4.5）`, e[1].toFixed(2))).join("") || `<p class="note">沒有任何候選</p>`;
+  const fl = f.flags.E4;
+  h += `<h3>E4 約束求解</h3><table class="kv"><tr><th>格式合法</th><th>推導值</th><th>該列 Q×P=A</th><th>合計檢查</th><th>有歧義</th></tr><tr>
+    <td>${yn(fl.fmt_ok)}</td><td>${yn(fl.derived)}</td><td>${yn(fl.row_ok)}</td><td>${yn(fl.doc_ok)}</td><td>${yn(fl.ambiguous)}</td></tr></table>`;
+  if (S.data.use_decider) {
+    h += `<h3>E5 決策模型</h3>`;
+    const dd = f.decider;
+    if (!dd) h += `<p class="note">沒有呼叫（有獨立證據：知識層 / 算術成立或推導；或沒有接近的第二名候選）。</p>`;
+    else if (dd.kind === "choice") {
+      const w = dd.probs.indexOf(Math.max(...dd.probs));
+      h += `<p class="note">選擇題：「Which option is exactly the value written in [image 1]?」，循環排列各讀一次後取平均。</p>` +
+        dd.options.map((o, i) => bar(o, dd.probs[i], i === w, `第一種排列：${(dd.first[i] * 100).toFixed(1)}%`)).join("") +
+        (dd.mode === "after_kb" ? `<p class="note">${dd.accepted ? "採用（" + esc(dd.why || "") + "）" : esc(dd.why || "維持目前的值")}；第一個選項是 E4 ＋ 知識層的值。</p>` : "");
+    } else {
+      h += `<p class="note">驗證題：「[image 1] shows exactly "${esc(dd.value)}".」→ p_yes < 0.5 就改回最佳觀察候選。</p>` + bar("true（成立）", dd.p_yes, dd.p_yes >= 0.5);
+    }
+  }
+  h += `<h3>選擇性閘門（α = 1%，θ 由 140 頁基準集的校準頁決定）</h3>` + (Object.keys(f.gate).length ?
+    `<table class="kv"><tr><th>系統</th><th>分數</th><th>θ</th><th>判定</th></tr>` +
+    Object.entries(f.gate).map(([s, g]) => `<tr><td>${s}</td><td>${g.score.toFixed(4)}</td><td>${g.theta?.toFixed(4)}</td><td>${g.accept ? "自動接受" : (g.uncalibrated ? "建議人工確認（文字欄位未校準）" : g.violation ? "建議人工確認（違反約束）" : "建議人工確認")}</td></tr>`).join("") +
+    `</table><p class="note">θ 是在合成基準集上擬合的；真實文件的分佈不同，這裡的判定只作參考，不是風險保證。文字欄位（買方、品名…）不在基準集內，一律建議人工確認。</p>`
+    : `<p class="note">一般文字（標題、註記）：基準集沒有這類欄位，閘門不判定。</p>`);
+  $("#drawer").innerHTML = h; $("#drawer").classList.add("open"); $("#drawer").scrollTop = 0;
+}
+function yn(v) { return v === null || v === undefined ? "—" : (v ? "是" : "否"); }
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+health(); loadSamples();
+if (P.get("job")) follow(P.get("job"));
+</script>
+</body>
+</html>

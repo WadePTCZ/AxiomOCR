@@ -1,0 +1,112 @@
+# =====================================================================
+# AxiomOCR — 版控只放程式碼、設定與文件
+# 模型權重 → Hugging Face（deploy/make_hf_release.py）；資料集、私人單據、實驗快取不進版控
+# =====================================================================
+
+# ---- 模型權重 / 大型二進位檔 ----
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf
+*.onnx
+*.pdiparams
+*.pdiparams.info
+*.pdmodel
+*.pkl
+*.joblib
+*.npz
+*.npy
+*.sqlite
+*.sqlite3
+*.db
+*.blob
+*.cl_cache
+*.tflite
+*.engine
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.whl
+*.pptx
+*.xlsx
+*.docx
+
+# ---- 訓練輸出 ----
+output_model/
+checkpoints/
+checkpoint-*/
+runs/
+wandb/
+lightning_logs/
+mlruns/
+
+# ---- Python / 編輯器 ----
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.vscode/
+.idea/
+
+# ---- 密鑰與本機設定 ----
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+credentials*.json
+token*.json
+.claude/
+
+# ---- 部署包、模型上傳暫存、資料集、私人單據與圖片 ----
+output/
+output.7z
+onnx/
+release_hf/
+dataset/
+參考資料/
+images/
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+*.gif
+*.tif
+*.tiff
+*.pdf
+*.ipynb
+Gemini_*.md
+1209_TEST.py
+# 例外：網頁示範用的合成範例（合成 PO / 發票，不是真實單據；demo 的範例按鈕與 README 的範例用到）
+!webapp/samples/*.png
+!webapp/samples/*.pdf
+
+# ---- 網頁執行時產生的檔案 ----
+webapp/uploads/
+webapp/data/lilt_seller/
+webapp/data/template_memory.json
+webapp/*.log
+webapp/*.pid
+webapp/measure_*.json
+webapp/measure_*.txt
+webapp/test_po_*.json
+
+# ---- 實驗結果：只留程式（.py）與測試集協定；快取含私人單據的 OCR 文字 ----
+phase*_results/**
+!phase*_results/**/
+!phase*_results/**/*.py
+!phase21_results/commons_test/PROTOCOL.md
+!phase18_results/convert_onnx.md
+phase21_results/frozen/
+
+# ---- 簡報：只留產生簡報的程式 ----
+presentation/figs/
+presentation/export_*/

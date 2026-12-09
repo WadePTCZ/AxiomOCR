@@ -1,0 +1,40 @@
+# AxiomOCR：網頁與管線（E1–E6）需要的套件。Python 3.12（Windows 上的 Python 3.14 沒有 paddlepaddle wheel）。
+# 版本與部署包的 runtime 相同（開發環境用 torch 2.15.0 cu134、huggingface_hub 2.6.0 也測過）；完整的鎖定清單（含間接依賴）：webapp/requirements-lock.txt（CPU）、webapp/requirements-gpu.txt（GPU 版 PaddleOCR）。
+#
+# torch 另外安裝（LiLT 店名模型、E5 決策模型、E6 OCRia-1 需要；E1–E4 不需要）：
+#   NVIDIA GPU（RTX 50 系列需要 CUDA ≥ 12.8）：pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu130
+#   E6 的解碼編譯（較快）需要與 torch 相容的 triton（Windows：triton-windows）；沒有時 E6 自動改用不編譯的解碼（結果相同、較慢）。
+#   只有 CPU：                                pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+# 不要另外安裝 opencv-python-headless：會和 paddlex 依賴的 opencv-contrib-python 寫進同一個 cv2 資料夾而壞掉。
+
+# OCR（PaddleOCR CPU；有 NVIDIA GPU 時改裝 paddlepaddle-gpu==3.3.1，見 webapp/README.md「安裝」）
+paddlepaddle==3.3.1
+paddleocr==3.7.0
+paddlex==3.7.2
+openvino==2026.5.0
+opencc-python-reimplemented==0.1.7
+
+# 模型（決策模型、OCRia-1、LiLT）
+transformers==5.23.0
+huggingface_hub==2.4.0
+accelerate==1.16.0
+safetensors==0.8.0
+
+# 網頁與文件
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pypdfium2==5.15.2
+
+# 演算法（配對、排序器、統計）
+rapidfuzz==3.14.6
+scikit-learn==1.9.1
+scipy==1.18.1
+numpy==2.3.5
+pillow==13.0.0
+psutil==7.2.2
+
+# 只有產生簡報（presentation/src）才需要
+python-pptx==1.0.2
+matplotlib==3.11.2
+lxml==6.1.3

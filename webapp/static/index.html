@@ -1,0 +1,742 @@
+﻿<title>零 VLM 採購單 OCR</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 版面：左側固定目錄＋單欄閱讀（約 44em），圖表與架構圖放寬到 72em；印章紅只用在重點數字與目前位置 */
+:root {
+  --paper: #F6F7F9; --sheet: #FFFFFF; --ink: #18202E; --ink-2: #485266; --muted: #6B7486; --rule: #E1E5EC; --rule-2: #CDD3DD;
+  --navy: #1F2A44; --seal: #B42323; --seal-soft: #FBEDED; --gold: #9A6B12;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --grid: #E6E8EC; --chart-ink: #52514e;
+  --f-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --f-body: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", "Consolas", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0F131A; --sheet: #161B24; --ink: #E7EAF0; --ink-2: #B6BECC; --muted: #8C95A5; --rule: #262D39; --rule-2: #364052;
+    --navy: #A9B8DA; --seal: #E25B5B; --seal-soft: #2B1B1E; --gold: #D9A646;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --grid: #2A303B; --chart-ink: #c3c2b7; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0F131A; --sheet: #161B24; --ink: #E7EAF0; --ink-2: #B6BECC; --muted: #8C95A5; --rule: #262D39; --rule-2: #364052;
+  --navy: #A9B8DA; --seal: #E25B5B; --seal-soft: #2B1B1E; --gold: #D9A646;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --grid: #2A303B; --chart-ink: #c3c2b7; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--paper); color: var(--ink); font: 16px/1.75 var(--f-body); margin: 0;
+       padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; padding-block: 28px 80px; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 14px; }
+nav.toc .seal { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--seal); color: #fff;
+                font-family: var(--f-display); font-size: 18px; margin-bottom: 14px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--ink-2); text-decoration: none; border-left: 2px solid transparent; }
+nav.toc a:hover { background: var(--sheet); color: var(--ink); }
+nav.toc a.on { color: var(--seal); border-left-color: var(--seal); background: var(--sheet); font-weight: 500; }
+nav.toc .demo { margin-top: 18px; display: block; text-align: center; padding: 8px; border-radius: 8px; background: var(--navy); color: var(--paper); text-decoration: none; font-weight: 500; }
+main { min-width: 0; }
+section { padding-block: 28px; border-top: 1px solid var(--rule); scroll-margin-top: 16px; }
+section:first-child { border-top: none; padding-top: 0; }
+.prose { max-width: 44em; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.3; letter-spacing: 0.01em; }
+h1 { font-size: clamp(30px, 4.2vw, 46px); margin: 6px 0 14px; }
+h2 { font-size: 28px; margin: 0 0 12px; }
+h3 { font-size: 19px; margin: 26px 0 8px; }
+.eyebrow { font-size: 13px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; font-family: var(--f-data); }
+.lead { font-size: 18px; color: var(--ink-2); max-width: 40em; }
+p { margin: 0 0 12px; } .muted { color: var(--muted); } .small { font-size: 14px; }
+.num { font-family: var(--f-data); font-variant-numeric: tabular-nums; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 22px 0 8px; }
+.stat { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
+.stat b { display: block; font-family: var(--f-data); font-size: 30px; font-weight: 500; color: var(--ink); line-height: 1.2; }
+.stat b.hot { color: var(--seal); }
+.stat span { display: block; font-size: 14px; color: var(--ink-2); margin-top: 4px; }
+.stat em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+.btnrow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--rule-2); background: var(--sheet);
+       color: var(--ink); text-decoration: none; font: 500 15px var(--f-body); cursor: pointer; }
+.btn.primary { background: var(--navy); color: var(--paper); border-color: var(--navy); }
+.btn:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.callout { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 18px; margin: 14px 0; max-width: 44em; }
+.callout.warn { border-color: var(--rule-2); }
+.tablewrap { overflow-x: auto; margin: 12px 0 6px; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 500; color: var(--ink-2); font-size: 13.5px; background: var(--paper); white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+td.n, th.n { text-align: right; font-family: var(--f-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.key td { background: var(--seal-soft); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 9px; padding: 3px; }
+.seg button { border: none; background: transparent; color: var(--ink-2); padding: 6px 12px; border-radius: 6px; font: 14px var(--f-body); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--navy); color: var(--paper); }
+/* 時間線 */
+.steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 14px 0; }
+.step { border: 1px solid var(--rule); background: var(--sheet); border-radius: 9px; padding: 10px 8px; text-align: left; cursor: pointer; font: 13px/1.4 var(--f-body); color: var(--ink-2); }
+.step b { display: block; font-size: 14px; color: var(--ink); }
+.step[aria-pressed="true"] { border-color: var(--seal); box-shadow: inset 0 3px 0 var(--seal); }
+.panel { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; }
+.panel dl { margin: 0; display: grid; gap: 10px; } .panel dt { font-size: 13px; color: var(--muted); } .panel dd { margin: 0; }
+.panel img { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #fff; cursor: zoom-in; }
+/* 圖庫 */
+.gallery figure { margin: 12px 0 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px; }
+.gallery img { width: 100%; display: block; cursor: zoom-in; background: #fff; border-radius: 6px; }
+figcaption { font-size: 14px; color: var(--ink-2); margin-top: 10px; max-width: 60em; }
+figure.plain { margin: 14px 0; } figure.plain img { width: 100%; background: #fff; border: 1px solid var(--rule); border-radius: 8px; cursor: zoom-in; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rule-2); color: var(--ink-2); margin-right: 6px; }
+.tag.orig { color: var(--seal); border-color: var(--seal); }
+/* 圖表 */
+.chart { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; margin: 12px 0; position: relative; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.chart .title { font-weight: 500; font-size: 15px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--paper); font-size: 13px; padding: 6px 9px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); z-index: 4; }
+.axis text, .lbl { fill: var(--chart-ink); font: 12px var(--f-body); } .vlbl { fill: var(--ink); font: 12px var(--f-data); }
+.gridl { stroke: var(--grid); stroke-width: 1; } .base { stroke: var(--rule-2); stroke-width: 1; }
+/* 計算機 */
+.calc { display: grid; grid-template-columns: repeat(2, minmax(0, 12em)) minmax(0, 1fr); gap: 12px 18px; align-items: end; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; }
+.calc label { font-size: 13px; color: var(--ink-2); display: grid; gap: 4px; }
+.calc input { font: 16px var(--f-data); padding: 7px 10px; border: 1px solid var(--rule-2); border-radius: 7px; background: var(--paper); color: var(--ink); width: 100%; }
+.calc .out { font-family: var(--f-data); font-size: 15px; }
+.calc .out b { font-size: 22px; color: var(--seal); font-weight: 500; }
+/* 公式 */
+details.f { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; margin: 8px 0; padding: 4px 16px; max-width: 60em; }
+details.f summary { cursor: pointer; padding: 8px 0; font-weight: 500; }
+details.f .body { padding: 4px 0 12px; overflow-x: auto; }
+ol.refs { font-size: 14px; color: var(--ink-2); padding-left: 2.6em; } ol.refs li { margin: 4px 0; } ol.refs li:target { background: var(--seal-soft); }
+sup a { color: var(--seal); text-decoration: none; font-size: 12px; }
+.lightbox { position: fixed; inset: 0; background: rgba(10, 14, 20, 0.88); z-index: 20; display: grid; place-items: center; padding: 24px; overflow: auto; }
+.lightbox img { max-width: min(1600px, 96vw); width: 100%; background: #fff; border-radius: 6px; }
+.lightbox button { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 14px); right: max(14px, env(safe-area-inset-right, 0px)); }
+.mobile-toc { display: none; }
+@media (max-width: 1000px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; } nav.toc { display: none; }
+  .mobile-toc { display: block; margin-bottom: 18px; } .mobile-toc summary { cursor: pointer; color: var(--ink-2); }
+  .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } .panel { grid-template-columns: 1fr; }
+}
+@media (max-width: 620px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calc { grid-template-columns: 1fr 1fr; } .stat b { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <nav class="toc" aria-label="目錄">
+    <div class="seal">印</div>
+    <ol id="tocList"></ol>
+    <a class="demo" id="demoLink" href="/demo" hidden>上傳文件試辨識 →</a>
+  </nav>
+  <main>
+    <details class="mobile-toc"><summary>目錄</summary><ol id="tocList2"></ol></details>
+
+    <section id="top">
+      <div class="eyebrow">實驗報告 · Phase 1–5b · 2026-11-19 → 11-21</div>
+      <h1>在 140 頁合成台灣採購單上，PaddleOCR 加決策模型把數字欄位讀到 99.7%</h1>
+      <p class="lead">研究問題：只用 PaddleOCR 和一個 4B 的決策模型（H2O-Lightning-4B），能不能比純 PaddleOCR 更準，並且讓人工確認的欄位逼近 0？在 140 頁合成台灣採購單（紅章、緊貼格線、手寫數量、掃描退化，共 3,340 個欄位）上，答案是可以。</p>
+      <div class="stats">
+        <div class="stat"><b class="hot num">99.70%</b><span>E5 欄位準確率（合成基準集）</span><em>純 PaddleOCR 92.78%</em></div>
+        <div class="stat"><b class="hot num">0.04</b><span>每頁需人工確認的欄位</span><em>α = 1%；純 PaddleOCR 10.07</em></div>
+        <div class="stat"><b class="num">231 : 0</b><span>相對純 OCR 修好 : 改壞</span><em>McNemar p = 5.8×10⁻⁷⁰</em></div>
+        <div class="stat"><b class="num">99.14%</b><span>決策模型挑選準確率</span><em>2,670 題；OCR 第一名 95.28%</em></div>
+      </div>
+      <p class="muted small">主要增益來自「緊貼欄位的多軌 OCR ＋ 限定字元集解碼 ＋ 領域約束求解」（E4 已達 99.31%）；決策模型處理最後一段：算術分不出、只能看圖判斷的欄位。資料是合成的，欄位位置由版面模板提供；下一步是真實採購單。</p>
+      <p class="small"><b>這些數字不是真實文件的準確率。</b>它們只算 5 類數字 / 代碼欄位（數量、單價、金額、合計、統編、日期、單號、料號），欄位位置由模板給定，不含版面分析、中文名稱、手寫中文。第一張真實文件（三聯式統一發票填寫範例）上：10 個有角色的欄位對 9 個，全文字元準確率約 89%（手寫買受人仍讀錯）。</p>
+      <div class="btnrow">
+        <a class="btn primary" id="demoBtn" href="/demo" hidden>上傳文件試辨識</a>
+        <a class="btn" href="#timeline">看實驗時間線</a>
+        <a class="btn" href="#results">直接看結果</a>
+      </div>
+      <p class="muted small" id="demoNote" hidden>上傳辨識需要在本機執行（PaddleOCR 與 9 GB 的決策模型都在你的電腦上跑）：在專案的 <span class="num">webapp</span> 資料夾執行 <span class="num">python app.py</span>，再開 <span class="num">http://127.0.0.1:8000/demo</span>。</p>
+    </section>
+
+    <section id="goal">
+      <h2>研究目標與成功標準</h2>
+      <div class="prose"><p>目標場景是廠商線上或手寫的採購單與發票。四個目標都改寫成可以量測、可以被否證的定義：</p></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>目標</th><th>可驗證的定義</th><th>量測方式</th></tr></thead>
+        <tbody>
+          <tr><td>零 VLM</td><td>不使用任何會生成文字的視覺語言模型；決策模型只在給定選項之間輸出機率</td><td>只讀選項標籤 token 的 logits，不生成文字</td></tr>
+          <tr><td>優於純 PaddleOCR</td><td>同一個 PaddleOCR 模型、同一批欄位，準確率提高且差異顯著</td><td>McNemar 精確檢定 p &lt; 0.05，且以頁為單位 bootstrap 的 95% CI 下限 &gt; 0</td></tr>
+          <tr><td>準確率逼近 100%</td><td>欄位正規化後完全比對；整頁所有欄位都對的比例（STP）</td><td>依乾淨 / 蓋章 / 手寫 / 壓力頁分組回報</td></tr>
+          <tr><td>人工介入逼近 0</td><td>保證被自動接受的欄位錯誤率 ≤ α（95% 信心）下，每頁仍需人看的欄位數</td><td>SGR 在偶數頁定門檻，只在奇數頁回報</td></tr>
+        </tbody></table></div>
+    </section>
+
+    <section id="timeline">
+      <h2>實驗時間線</h2>
+      <div class="prose"><p>每一階段的結果決定了下一階段要保留或放棄什麼。點選各階段看細節。</p></div>
+      <div class="steps" id="steps" role="tablist"></div>
+      <div class="panel" id="stepPanel"></div>
+    </section>
+
+    <section id="phase14">
+      <h2>Phase 1–4：為什麼原本的設計沒有用</h2>
+      <div class="prose">
+        <p>Phase 1–4 依 Nace.AI Drex 的「讀取 → 查核 → 修正」架構<sup><a href="#ref-1">[1]</a></sup>，先用 PaddleOCR 讀，再請決策模型回答「這段文字和影像是否完全相同」。兩張關鍵的圖：</p>
+      </div>
+      <figure class="plain"><img src="images/image-001.png" alt="門檻掃描與 Pareto 圖" loading="lazy"><figcaption><b>Cell 7 門檻掃描（FUNSD 50 頁）。</b> Numeric EM 只比純 PaddleOCR 多 0.4–0.7 個百分點，而且 Mean NED 在每個門檻都比純 OCR 的 0.9360 低；門檻越高，送審與過度修正越多，EM 幾乎不動。</figcaption></figure>
+      <figure class="plain"><img src="images/image-002.png" alt="Reliability diagram" loading="lazy"><figcaption><b>Cell 8 校準診斷（980 個區塊）。</b> AUROC 0.452，比隨機還差；P(Yes) 最高的區間 [0.9, 1.0] 只有 25.8% 是 OCR 正確的。決定：放棄用 P(Yes) 門檻決定要不要修正。</figcaption></figure>
+      <h3>診斷出的缺陷</h3>
+      <div class="tablewrap"><table id="flawTable"><thead><tr><th>#</th><th>問題</th><th>證據</th><th>Phase 5 的修正</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section id="system">
+      <h2>Phase 5 系統與消融設計</h2>
+      <div class="prose"><p>同一份基準集、同一個 PaddleOCR 模型，每個系統只比前一個多一個元件，所以兩兩配對就能看出每個元件的貢獻。紅色方塊是本研究的原創元件。</p></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>系統</th><th>比前一個多什麼</th><th>事前預期</th></tr></thead>
+        <tbody>
+          <tr><td class="num">E1</td><td>整頁 PaddleOCR（偵測＋辨識），依位置指派到欄位</td><td>略差於 E1b</td></tr>
+          <tr><td class="num">E1b</td><td>對欄位 ROI 只辨識一次：最強的純 PaddleOCR 基準</td><td>基準</td></tr>
+          <tr><td class="num">E2</td><td>同一個 ROI 讀 4 次（原圖 / 去紅章 / 去紅章＋去格線 / 二值化）＋整頁 OCR，多數決</td><td>蓋章欄位明顯提升</td></tr>
+          <tr><td class="num">E3</td><td>限定字元集 CTC 解碼＋N-best 候選，合成證據分數 ev(v)</td><td>O/0、S/5 類錯誤減少</td></tr>
+          <tr><td class="num">E4</td><td>領域約束求解：數量×單價＝金額、Σ＝小計、稅 5%、總計、統一編號檢核碼</td><td>大幅提升</td></tr>
+          <tr class="key"><td class="num">E5</td><td>H2O-Lightning-4B：只處理約束鎖不住的欄位</td><td>決策模型準確率 ≥ 約 95% 才有淨增益</td></tr>
+        </tbody></table></div>
+      <div class="gallery" id="galSystem"></div>
+    </section>
+
+    <section id="models">
+      <h2>引用的模型架構</h2>
+      <div class="prose"><p>架構圖仿 Transformer 論文 Fig. 1：輸入在下方或左方，輸出在上方或右方。PP-OCRv6 依原論文<sup><a href="#ref-14">[14]</a></sup>；H2O-Lightning-4B 依模型卡<sup><a href="#ref-2">[2]</a></sup>、Qwen3.5 config 與 transformers 原始碼<sup><a href="#ref-3">[3]</a></sup>核對到每一層。</p></div>
+      <div class="gallery" id="galModels"></div>
+    </section>
+
+    <section id="results">
+      <h2>結果：E1–E5 欄位準確率</h2>
+      <div class="prose"><p>140 頁、3,340 個欄位，全部自動輸出、不做閘門。切換情境看差異集中在哪裡。</p></div>
+      <div class="chart" id="accChart"></div>
+      <div class="tablewrap"><table id="accTable"></table></div>
+      <h3>配對檢定</h3>
+      <div class="tablewrap"><table id="pairTable"><thead><tr><th>對照</th><th class="n">修好 b</th><th class="n">改壞 c</th><th class="n">McNemar p</th><th>ΔAcc 95% CI（以頁 bootstrap）</th></tr></thead><tbody></tbody></table></div>
+      <h3>McNemar 精確檢定計算機</h3>
+      <div class="prose"><p class="small muted">只看兩個系統意見不同的欄位：b = 基準錯、新系統對，c = 基準對、新系統錯。虛無假設下 b 服從 Bin(b+c, ½)。</p></div>
+      <div class="calc">
+        <label for="cb">修好 b<input id="cb" type="number" min="0" value="14"></label>
+        <label for="cc">改壞 c<input id="cc" type="number" min="0" value="1"></label>
+        <div class="out" id="calcOut" aria-live="polite"></div>
+      </div>
+      <div class="btnrow" id="calcPresets"></div>
+    </section>
+
+    <section id="gate">
+      <h2>人工介入：在保證錯誤率下，每頁還要看幾個欄位</h2>
+      <div class="prose"><p>每個系統用自己的信心分數排序，SGR 在偶數頁（校準）上找最大的接受量，使 Clopper–Pearson 上界 ≤ α；表中數字只在奇數頁（測試，70 頁、1,660 欄位）回報。</p></div>
+      <div class="chart">
+        <div class="ctl"><span class="title">允許的錯誤率 α</span><div class="seg" id="alphaSeg"></div></div>
+        <div class="tablewrap" style="margin:0"><table id="gateTable"></table></div>
+        <p class="small muted" id="gateNote" style="margin-top:10px"></p>
+      </div>
+      <figure class="plain"><img src="results/fig_risk_coverage_E5.png" alt="風險–覆蓋率曲線" loading="lazy"><figcaption>風險–覆蓋率曲線（測試頁）：越靠右下越好。E5 幾乎貼著橫軸一路到 99.8% 的覆蓋率。</figcaption></figure>
+    </section>
+
+    <section id="decider">
+      <h2>決策模型：什麼時候有用、有多準</h2>
+      <div class="prose"><p>先用「依 GT 作答、準確率為 a 的模擬決策模型」估計需要多準才值得用，再接上真正的 H2O-Lightning-4B（原生 one-way 讀法、三種循環排列取平均）。</p></div>
+      <div class="chart" id="beChart"></div>
+      <h3>E4 → E5 的 15 個變動</h3>
+      <div class="prose"><p>修好的機制正好是約束求解的盲點：數量被章蓋掉一位（2743 → 274），求解器就推出一個讓算術成立的單價（3704.05）。決策模型看圖選回 2743，求解器再把單價算回 370。</p></div>
+      <figure class="plain"><img src="figs/S5_mechanism_po047.png" alt="po_047 第 4 列" loading="lazy"><figcaption>po_047 第 4 列：E4 = 274 × 3704.05；E5 = 2743 × 370 = 1,014,910。</figcaption></figure>
+      <figure class="plain"><img src="figs/S4_e5_fixes.png" alt="E5 修正與改壞的實例" loading="lazy"><figcaption>決策模型實際看到的特寫。右下是唯一改壞的：手寫 557527 的驗證題只得到 p_yes = 0.37。</figcaption></figure>
+      <div class="tablewrap"><table id="chgTable"><thead><tr><th>頁 / 欄位</th><th class="n">GT</th><th class="n">E4</th><th class="n">E5</th><th>怎麼改的</th></tr></thead><tbody></tbody></table></div>
+      <h3>大樣本測試：2,670 題</h3>
+      <div class="prose"><p>E5 只問了 94 題而且多是簡單題，檢定力不夠。這裡把所有「OCR 前三名有 ≥ 2 個候選、且包含正確答案」的欄位都出成選擇題，和 OCR 自己的第一名配對比較。</p></div>
+      <div class="chart" id="probeChart"></div>
+      <div class="tablewrap"><table id="probePairs"><thead><tr><th>比較（同一批題目）</th><th class="n">n</th><th class="n">前者對、後者錯</th><th class="n">前者錯、後者對</th><th class="n">McNemar p</th></tr></thead><tbody></tbody></table></div>
+      <div class="chart" id="confChart"></div>
+      <div class="callout"><b>信心值可以決定送人工。</b> 去偏後最高機率 p_top 預測答對與否的 AUROC = <span class="num">0.934</span>（Phase 3 的 P(Yes) 只有 0.452）。p_top &lt; 0.85 只占 3% 的題目，準確率卻只有 74%；這條規則還沒加進 E5 的閘門。</div>
+    </section>
+
+    <section id="methods">
+      <h2>方法與公式</h2>
+      <div class="prose"><p>每條公式下方說明每個符號。標「原創」的是本研究的設計，其餘附出處。</p></div>
+      <div id="formulas"></div>
+    </section>
+
+    <section id="phase11">
+      <h2>Phase 11：真實單據（師大 10 張）與外部文件解析模型</h2>
+      <div class="prose">
+        <p>10 張師大核銷範例。人工轉錄 182 個確定欄位：印刷 102、手寫 42、印章 33、勾選 5。</p>
+        <p>比較的三個外部模型：</p>
+        <ul>
+          <li>OCRia-1：LlamaIndex，4B 文件轉錄 VLM。</li>
+          <li>OCRia-nano-1：8M，CPU。</li>
+          <li>Nemotron 3.5 Parse：NVIDIA，0.6B。</li>
+        </ul>
+        <p>主分數 = 欄位值完整讀對的比例；同一值出現 k 次就要讀到 k 次。</p>
+      </div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>系統</th><th class="n">欄位全對</th><th class="n">不漏抓</th><th class="n">手寫</th><th class="n">印章</th><th class="n">勾選</th><th>每張時間</th></tr></thead>
+        <tbody>
+          <tr><td>OCRia-nano-1</td><td class="n">23.1%</td><td class="n">62.6%</td><td class="n">0%</td><td class="n">12%</td><td class="n">0%</td><td>1–2 s（CPU）</td></tr>
+          <tr><td>Nemotron 3.5 Parse（double）</td><td class="n">56.0%</td><td class="n">74.2%</td><td class="n">48%</td><td class="n">42%</td><td class="n">40%</td><td>5–16 s</td></tr>
+          <tr><td>我們：Phase 10</td><td class="n">70.3%</td><td class="n">87.9%</td><td class="n">55%</td><td class="n">76%</td><td class="n">20%</td><td>37–140 s</td></tr>
+          <tr><td>我們：E4 ＋ 規則修正（不用 VLM）</td><td class="n">80.2%</td><td class="n">92.3%</td><td class="n">64%</td><td class="n">76%</td><td class="n">100%</td><td>34–114 s</td></tr>
+          <tr><td>OCRia-1 整頁（單獨）</td><td class="n">82.4%</td><td class="n">92.9%</td><td class="n">86%</td><td class="n">73%</td><td class="n">80%</td><td>26–124 s</td></tr>
+          <tr><td><b>E6 雙讀者融合</b></td><td class="n"><b>96.7%</b></td><td class="n"><b>99.5%</b></td><td class="n"><b>95%</b></td><td class="n"><b>94%</b></td><td class="n"><b>100%</b></td><td>＋40–190 s</td></tr>
+        </tbody>
+      </table></div>
+      <div class="prose">
+        <p><b>E6</b> 借鏡 OCRia-nano-1 的多讀者一致性，用三個讀者：</p>
+        <ul>
+          <li>讀者 A：PaddleOCR 管線（有框、有算術 / 檢查碼約束）。</li>
+          <li>讀者 B：OCRia-1 逐欄位重讀。</li>
+          <li>裁判 C：OCRia-1 整頁轉錄。</li>
+        </ul>
+        <p>決定方式：</p>
+        <ul>
+          <li>一致 → 高信心。</li>
+          <li>有約束支持的數值 → A。</li>
+          <li>文字 → 看裁判支持哪一邊。</li>
+          <li>框外內容 → 補成「VLM 補抓」。</li>
+        </ul>
+        <p>規則修正（不用 VLM 就 +9.9 pp）：</p>
+        <ul>
+          <li>直書文字旋轉。</li>
+          <li>統編舊制檢查碼優先。</li>
+          <li>中文大寫 = 總計。</li>
+          <li>課稅別勾選的幾何判斷。</li>
+          <li>收銀機發票算術（找零 = 收錢 − 現金）。</li>
+          <li>日期合理性。</li>
+        </ul>
+        <p>網頁每個欄位右上角顯示信心度：兩個讀者一致時 1 − (1 − p<sub>A</sub>)(1 − p<sub>B</sub>)，不一致時用採用方的相對勝算。</p>
+        <p class="small muted">限制：</p>
+        <ul class="small muted">
+          <li>規則是看著這 10 張的錯誤設計的，96.7% 是開發集上的數字，需要另一批單據獨立驗證。</li>
+          <li>E6 讓 VLM 成為主要讀者之一（偏離原本「零 VLM」的前提，可在網頁關掉）。</li>
+          <li>OCRia-1 是修改版 OpenRAIL-M 授權。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="phase12">
+      <h2>Phase 12：不用 VLM / LLM 也能到 95%（領域知識層）</h2>
+      <div class="prose">
+        <p>不用 VLM 的版本（E4 規則版，80.2%）在 182 個欄位錯 36 個；逐一歸因後，28 個是「讀對了但選錯」或「可以推導」，只有 8 個真的讀不到。</p>
+        <p>領域知識層（<code>knowledge.py</code>）只在既有的 OCR 候選中<b>選擇</b>，或由約束 / 查表<b>推導</b>，不會產生新字：</p>
+        <ul>
+          <li>統編 → 財政部全國營業（稅籍）登記資料（1,716,468 筆）→ 店章名稱、地址。</li>
+          <li>已知買受人（核銷單據的買受人必須是師大）。</li>
+          <li>銷售額 + round(5%) = 總計、Σ 明細、單價 × 數量 → 在候選中選符合的讀值。</li>
+          <li>民國日期文法（「00 年」→「100 年」）、發票固定字詞（統一發票、聯別）、大寫 = 總計。</li>
+        </ul>
+      </div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>系統</th><th>VLM</th><th>LLM</th><th class="n">欄位全對</th><th class="n">印刷</th><th class="n">手寫</th><th class="n">印章</th></tr></thead>
+        <tbody>
+          <tr><td>E4 規則版</td><td>—</td><td>—</td><td class="n">80.2%</td><td class="n">87%</td><td class="n">64%</td><td class="n">76%</td></tr>
+          <tr><td>E5（＋決策模型）</td><td>—</td><td>4B 決策</td><td class="n">83.0%</td><td class="n">89%</td><td class="n">69%</td><td class="n">79%</td></tr>
+          <tr><td><b>E4 ＋ 知識層</b></td><td>—</td><td>—</td><td class="n"><b>95.6%</b></td><td class="n"><b>100%</b></td><td class="n">86%</td><td class="n">94%</td></tr>
+          <tr><td>E6 ＋ 知識層</td><td>OCRia-1</td><td>—</td><td class="n">98.4%</td><td class="n">100%</td><td class="n">95%</td><td class="n">97%</td></tr>
+        </tbody>
+      </table></div>
+      <div class="prose">
+        <p>逐欄位退步 0；知識層每頁 3–33 ms（CPU）。回歸：3INVOICE 9/10 → 10/10（買方名稱由統編查登記資料改正），其他範例不變。</p>
+        <p class="small muted">限制：規則是看著這 10 張的錯誤選出來的（開發集數字）；剩下 8 個錯是手寫日期、潦草手寫、沒有統編的環狀店章，換現成的辨識模型（PP-OCRv5 / SVTRv2…）也讀不到，需要真實手寫資料微調或 E6。</p>
+      </div>
+    </section>
+
+    <section id="close">
+      <h2>結論、限制、下一步</h2>
+      <div class="prose">
+        <h3>結論</h3>
+        <p><b>研究問題的答案是肯定的。</b> E5 顯著優於純 PaddleOCR（92.78% → 99.70%，231 比 0），也顯著優於不用決策模型的最佳管線 E4（14 比 1，p = 9.8×10⁻⁴；沒參與調參的壓力頁 +0.96 pp）。α = 1% 時每頁人工介入從 10.07 降到 0.04 欄。</p>
+        <p><b>增益主要來自把便宜而可靠的資訊用到極限</b>：緊貼 ROI 的多軌 OCR、限定字元集候選、算術與檢核碼約束，E4 已達 99.31%、整頁全對 90%。決策模型是最後 0.4 pp 的視覺仲裁者，和約束求解互補。</p>
+        <p><b>方法論教訓</b>：Phase 1–4 的正向結果都在誤差範圍內，問題出在實作細節（hook、裁切、prompt 格式）和評估方式（標籤雜訊、沒有檢定）。先確認量測本身是對的，再比較系統。</p>
+        <h3>限制</h3>
+        <ul>
+          <li>合成資料：MNIST 數字不等於台灣手寫，沒有國字大寫金額與劃線更正；料號都在主檔裡。</li>
+          <li>欄位 ROI 由版面模板提供；網頁上的上傳辨識改用自動版面分析，結果會和基準集不同。</li>
+          <li>E5 只修好 14 個欄位，增益幅度的估計不精確；α = 0.5% 需要 ≥ 100 頁校準集才能保證。</li>
+          <li>只量了 one-way 讀法；決策模型只用了 GPU 與 CPU 兩種環境。</li>
+        </ul>
+        <h3>下一步</h3>
+        <ol>
+          <li>收集 20–30 張去識別化的真實採購單，建立欄位 GT。</li>
+          <li>把 p_top &lt; 0.85 加入 E5 的閘門特徵。</li>
+          <li>補難例：劃線更正、國字大寫金額、主檔找不到的料號、多頁採購單。</li>
+          <li>校準集擴充到 ≥ 100 頁；版面定位（表格結構辨識）取代模板 ROI。</li>
+          <li>只用 CPU 部署的速度：拿掉整頁 OCR（每頁約省 35 秒）、決策模型量化。</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="refs">
+      <h2>參考文獻</h2>
+      <ol class="refs" id="refList"></ol>
+    </section>
+  </main>
+</div>
+<div class="lightbox" id="lightbox" hidden><button class="btn" id="lbClose">✕ 關閉</button><img id="lbImg" alt=""></div>
+
+<script>
+window.MathJax = { tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] }, svg: { fontCache: "global" } };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const SVGNS = "http://www.w3.org/2000/svg";
+
+/* ---------------- 資料（全部來自 phase5_results 與研究筆記） ---------------- */
+const SYS = ["E1", "E1b", "E2", "E3", "E4", "E5"];
+const ACC = {   // %：全部 / 乾淨 / 蓋章 / 手寫 / 壓力頁 / 整頁全對
+  all: [91.20, 92.78, 95.03, 94.34, 99.31, 99.70], clean: [97.65, 97.54, 97.68, 97.61, 99.89, 100.00],
+  stamped: [48.61, 61.96, 78.34, 72.04, 95.21, 97.98], hand: [88.34, 89.69, 92.38, 94.17, 99.55, 99.10],
+  hard: [86.75, 89.55, 91.49, 89.01, 98.49, 99.46], stp: [17.14, 20.71, 35.71, 35.00, 90.00, 93.57] };
+const COND = [["all", "全部（3,340）"], ["clean", "乾淨（2,720）"], ["stamped", "被章蓋到（397）"], ["hand", "手寫（223）"], ["hard", "壓力頁（928）"], ["stp", "整頁全對（140 頁）"]];
+const PAIRS = [["E1b → E1", 46, 99, "1.3×10⁻⁵", "[−2.30, −0.89] pp"], ["E1b → E2", 97, 22, "2.0×10⁻¹²", "[+1.60, +2.89] pp"],
+  ["E1b → E3", 97, 45, "1.5×10⁻⁵", "[+0.77, +2.36] pp"], ["E1b → E4", 227, 9, "1.0×10⁻⁵⁵", "[+5.73, +7.40] pp"],
+  ["E1b → E5", 231, 0, "5.8×10⁻⁷⁰", "[+6.10, +7.84] pp"], ["E4 → E5（全部 140 頁）", 14, 1, "9.8×10⁻⁴", "[+0.12, +0.69] pp"],
+  ["E4 → E5（沒參與調參的壓力頁 109–139）", 7, 0, "0.016", "[+0.14, +1.98] pp"]];
+const GATE = { // 系統: {α: [自動化率%, 實測風險%, 人工/頁]}
+  E1: { "0.5": [0, null, 23.71], "1": [75.2, 0.48, 5.87], "2": [82.4, 0.88, 4.17] },
+  E1b: { "0.5": [0, null, 23.71], "1": [57.5, 0.10, 10.07], "2": [79.6, 0.76, 4.84] },
+  E2: { "0.5": [0, null, 23.71], "1": [66.4, 0.18, 7.97], "2": [88.2, 0.89, 2.80] },
+  E3: { "0.5": [0, null, 23.71], "1": [58.4, 0.21, 9.86], "2": [84.5, 0.43, 3.67] },
+  E4: { "0.5": [0, null, 23.71], "1": [99.2, 0.30, 0.20], "2": [99.7, 0.60, 0.07] },
+  E5: { "0.5": [0, null, 23.71], "1": [99.8, 0.06, 0.04], "2": [99.9, 0.12, 0.03] } };
+const BE = [[50, 97.51, "4 / 64"], [70, 98.26, "5 / 40"], [80, 98.65, "12 / 34"], [90, 99.16, "13 / 18"], [95, 99.43, "11 / 7"], [99, 99.58, "14 / 5"], [100, 99.73, "14 / 0"]];
+const CHG = [["po_047 r3.qty", "2743", "274", "2743", "選擇題 0.05 / 0.90 / 0.05"], ["po_047 r3.price（章）", "370", "3704.05", "370", "重新求解後驗證 p_yes = 0.90"],
+  ["po_069 r2.qty", "4236", "423", "4236", "選擇題 0.05 / 0.90 / 0.05"], ["po_069 r2.price（章）", "815", "8161.56", "815", "另一欄被釘住後重新求解"],
+  ["po_072 r2.price（章）", "133.77", "214.03", "133.77", "另一欄被釘住後重新求解"], ["po_100 r0.amount（章）", "38487", "38491", "38487", "驗證 p_yes = 0.10 否決推導值"],
+  ["po_105 r0.qty（章）", "51", "1", "51", "選擇題 0.12 / 0.10 / 0.78"], ["po_122 r3.price（章）", "137", "135.88", "137", "驗證 p_yes = 0.11 否決"],
+  ["po_128 r0.price", "477.84", "475.66", "477.84", "驗證 p_yes = 0.10 否決"], ["po_128 r2.qty（章）", "1107", "110", "1107", "選擇題 0.06 / 0.89 / 0.05"],
+  ["po_128 r2.price（章）", "917.46", "9232.98", "917.46", "另一欄被釘住後重新求解"], ["po_131 r5.qty（章、手寫）", "151", "51", "151", "選擇題 0.08 / 0.86 / 0.05"],
+  ["po_131 r5.price（章）", "845", "2501.14", "845", "另一欄被釘住後重新求解"], ["po_135 r2.price（章）", "779", "777.55", "779", "驗證 p_yes = 0.11 否決"],
+  ["po_080 r0.amount（手寫）", "557527", "557527", "557927", "驗證 p_yes = 0.37 → 唯一改壞"]];
+const PROBE = { groups: ["全部（2,670）", "OCR 答錯（126）", "OCR 答對（2,544）", "被章蓋到（364）", "手寫（286）"],
+  series: [["native（原生格式，去偏）", [99.14, 84.92, 99.84, 99.18, 96.50], "--s1"], ["letter（舊格式，去偏）", [98.20, 72.22, 99.49, 98.35, 96.50], "--s2"],
+           ["OCR 自己的第一名", [95.28, 0, 100, 78.57, 93.01], "--s3"]] };
+const PROBE_PAIRS = [["native vs OCR 第一名", "2,670", 107, 4, "4.8×10⁻²⁷"], ["letter vs OCR 第一名", "2,670", 91, 13, "1.4×10⁻¹⁵"],
+  ["native vs letter（全部）", "2,670", 29, 4, "1.1×10⁻⁵"], ["native vs letter（OCR 答錯）", "126", 18, 2, "4.0×10⁻⁴"],
+  ["native vs letter（被章蓋到）", "364", 5, 2, "0.45"], ["native vs letter（手寫）", "286", 2, 2, "1.00"], ["native 去偏 vs 不去偏", "2,670", 14, 1, "9.8×10⁻⁴"]];
+const CONF = [["< 0.50", 2, 50.0], ["0.50–0.70", 38, 65.79], ["0.70–0.85", 40, 82.5], ["0.85–0.89", 167, 100], ["≥ 0.89", 2423, 99.92]];
+const FLAWS = [["F1", "Cell 12 的 CTC hook 從未觸發；pipeline 會重排裁切圖", "11 區塊 0 個混淆字元；PaddleX predictor.py:183", "hook 掛在類別上＋自己做 ROI rec-only（自我檢查 88/88）"],
+  ["F2", "重讀用的是加寬裁切圖，把鄰居文字讀進來", "55% 重讀有分歧；'HIDN' → 140 字；CER 7.16 → 8.73%", "緊貼 ROI＋只辨識"],
+  ["F3", "是非題定義不清（圖裡有鄰居卻問「完全等於」）", "AUROC 0.45", "只在緊貼特寫上出選擇題 / 驗證題"],
+  ["F4", "FUNSD 行級 vs 詞級標籤雜訊", "55% 被標成錯，但 CER 只有 7%", "可控 GT 的台灣 PO 基準集"],
+  ["F5", "沒有檢定、沒有量人工介入", "差距只有 +0.2 到 +0.5 pp", "McNemar＋bootstrap＋SGR"],
+  ["F6", "選項位置偏誤：原 OCR 永遠在 A", "Cell 10 有 89% 判給 A", "循環排列取平均"],
+  ["F7", "資料不是目標領域", "合成 PO 純 OCR 已 90–100%", "140 頁台灣 PO（紅章、格線、MNIST 手寫、退化）"],
+  ["F8", "延遲：整頁 det+rec 重跑、附整頁縮圖", "42 → 94 秒/頁", "rec-only、去重、只送特寫"],
+  ["F9", "決策模型的 prompt 不是訓練格式", "模型卡 serve_config.json、shim", "原生 one-way 讀法（大樣本 29 比 4 勝過舊格式）"]];
+const STEPS = [
+  { t: "Phase 1", c: "Cell 1–5", what: "依 Drex 架構建立管線：CPU 上的 PaddleOCR → 四層漏斗 → 雙視角裁切 → 決策模型是非題 → 增強重讀＋A/B/C 選擇題。", res: "合成發票 1 頁：兩個系統完全相同（NED 0.9884、Numeric EM 100%）。", dec: "題目太簡單、無法鑑別 → 改用有 GT 的 FUNSD。", img: "figs/O1_phase12_pipeline.png" },
+  { t: "Phase 2", c: "Cell 6–7", what: "FUNSD 50 頁、2,447 個對齊區塊，離線掃描是非題門檻 τ = 0.60–0.95。", res: "Numeric EM 89.33% → 89.84%（+0.5 pp），但 Mean NED 在每個 τ 都低於純 OCR。", dec: "增益太小又沒有檢定 → 先檢查 P(Yes) 是否可信。", img: "images/image-001.png" },
+  { t: "Phase 3", c: "Cell 8", what: "ECE、MCE、Brier、AUROC 與 reliability diagram。", res: "AUROC 0.452、ECE 0.320；最高信心區間只有 25.8% 正確。", dec: "放棄 P(Yes) 門檻；不加生成式 VLM（零 VLM 要求）→ 改成多軌純 OCR＋分歧觸發仲裁。", img: "images/image-002.png" },
+  { t: "Phase 4", c: "Cell 9–12", what: "去格線＋CLAHE、HSV 紅章濾除、CTC Top-2 候選，只有軌道分歧時才問決策模型。", res: "過度修正降到 0.52%，但 CER 7.16% → 8.73%；被章蓋住的總金額連框都沒有；Top-2 hook 0 個混淆字元。", dec: "用原始碼與資料檢查 → 找出 F1–F9。", img: "figs/O2_phase4_pipeline.png" },
+  { t: "診斷", c: "F1–F9", what: "PaddleX 3.7.2 原始碼、Python 最小範例、資料分析。", res: "hook 掛在 instance 上永遠不會被呼叫；重讀用的是加寬圖；prompt 不是模型的訓練格式…", dec: "在目標領域重新設計：模板 ROI、rec-only、類別 hook、約束求解、SGR、去偏。", img: "figs/O3_phase5_system.png" },
+  { t: "Phase 5", c: "E1–E4", what: "140 頁合成台灣 PO（3,340 欄位），本機 CPU 實跑 E1–E4。", res: "E1b 92.78% → E4 99.31%（227 比 9）；α = 1% 時人工 10.07 → 0.20 欄/頁。", dec: "剩下 23 個錯誤多是「算術分不出」→ 需要看圖；模擬顯示決策模型要 ≥ 95% 才有用。", img: "results/fig_accuracy_by_condition.png" },
+  { t: "Phase 5b", c: "E5＋大樣本", what: "本機 RTX 5060 Ti 跑真正的 H2O-Lightning-4B（原生 one-way 讀法），再做 2,670 題大樣本測試。", res: "E5 99.70%、人工 0.04 欄/頁；選擇題 59/60；大樣本 99.14%，原生格式顯著勝過舊格式。", dec: "下一步：真實採購單、把信心值 p_top 加入閘門。", img: "results/fig_accuracy_by_condition_E5.png" }];
+const GAL_SYS = [["Phase 5 完整系統", "figs/O3_phase5_system.png", "原創", "上排：兩條 PaddleOCR 路徑與 4 條 TTA 軌道；下排：約束求解（E4）→ 決策模型（E5）→ 選擇性閘門。"],
+  ["約束求解器", "figs/O4_solver.png", "原創", "代價 −log P(v)，推導值代價 −log ε_f；每列保留 5 個假設並一定保留「違反約束」的假設；beam 寬 32；合計層每條不成立 +λ。"],
+  ["E5 呼叫政策", "figs/O5_e5_policy.png", "原創", "只問「同列有推導值」與「格式有歧義」的欄位；選擇題 3 種循環排列；釘住後重新求解；仍是推導值才驗證。"],
+  ["基準集產生器", "figs/O6_benchmark_generator.png", "原創", "版面 → GT → 廠商算錯 → MNIST 手寫 → 紅章 → 掃描 / 傳真退化；固定亂數種子 2026。"],
+  ["評估流程", "figs/O7_eval_protocol.png", "原創", "偶數頁擬合閘門、奇數頁回報；McNemar＋以頁為單位 bootstrap；沒參與調參的壓力頁另外回報。"],
+  ["大樣本測試", "figs/O8_probe_design.png", "原創", "2,670 題：OCR 前三名含正確答案的欄位，比較決策模型與 OCR 第一名。"],
+  ["Phase 1–2 管線", "figs/O1_phase12_pipeline.png", "原創＋引用", "紅字是之後找到的缺陷。"],
+  ["Phase 4 管線", "figs/O2_phase4_pipeline.png", "原創＋引用", "多軌候選＋分歧觸發的動態選擇題。"]];
+const GAL_MOD = [["H2O-Lightning-4B", "figs/R5_h2o_overview.png", "引用 [2][3]", "視覺編碼器（24 層 ViT＋2×2 merger）→ 8 × (3 Gated DeltaNet ＋ 1 Gated Attention) → 只讀標籤 token 的 logits。"],
+  ["Gated DeltaNet / Gated Attention", "figs/R6_gdn_gated_attention.png", "引用 [5][6]", "依 transformers 5.23 的 modeling_qwen3_5.py 核對：in_proj、causal conv1d、L2Norm、β / g 閘門、門控 RMSNorm；GQA 16/4、QK-Norm、sigmoid 輸出閘。"],
+  ["層外框 / SwiGLU / ViT block", "figs/R7_layer_wrappers.png", "引用 [3][8][10][11]", "pre-norm 解碼器層、SwiGLU FFN（2560→9216）、視覺編碼器的 ViT block。"],
+  ["原生 one-way 讀法", "figs/R8_native_prompt.png", "原創＋引用 [2]", "照模型卡的 serve_config.json 與 shim 逐字組出的 prompt；預填 Answer: 後讀標籤 token。"],
+  ["PP-OCRv6 偵測", "figs/R2_ppocrv6_det.png", "引用 [14][16]", "LCNetV4 主幹 → RepLKFPN → DB 頭（機率圖、門檻圖、近似二值圖）→ unclip。"],
+  ["PP-OCRv6 辨識", "figs/R4_ppocrv6_rec.png", "引用 [14][17][18]", "輸入 3×48×W → LCNetV4（stride (2,1)）→ EncoderWithLightSVTR → CTC 頭；紅色方塊是本研究的 hook。"],
+  ["LCNetV4 block", "figs/R3_lcnetv4_block.png", "引用 [14][21][22]", "MetaFormer 形式：token mixer（重參數化 DW＋SE）＋channel mixer。"],
+  ["CTC 解碼與 N-best", "figs/M1_ctc_decoding.png", "原創＋引用 [18]", "最佳路徑 → 合併重複 → 刪 blank；本研究加上限定字元集與 N-best。"],
+  ["Nace.AI Drex", "figs/R1_drex.png", "引用 [1]", "讀取 → 查核 → 修正；依部落格文字描述繪製。"]];
+const FORMULAS = [
+  ["CTC 機率與最佳路徑", "引用 [18]", String.raw`\[p(y\mid x)=\sum_{\pi\in\mathcal{B}^{-1}(y)}\prod_{t=1}^{T}p_t(\pi_t),\qquad \hat{\pi}_t=\arg\max_k p_t(k),\quad \hat{y}=\mathcal{B}(\hat{\pi})\]`,
+   "𝓑：合併連續重複、刪除 blank；π：長度 T 的路徑；p_t(k)：第 t 個時間步輸出字元 k 的機率。PaddleOCR 只回傳最佳路徑的字串。"],
+  ["限定字元集解碼與 N-best", "原創", String.raw`\[\tilde p_t(k)=\frac{p_t(k)\,\mathbf{1}[k\in\mathcal{A}\cup\{\varnothing\}]}{\sum_{k'}p_t(k')\,\mathbf{1}[k'\in\mathcal{A}\cup\{\varnothing\}]},\qquad m_j=\tilde p^{(1)}_{t_j}-\tilde p^{(2)}_{t_j},\qquad \Delta\log p(u)=\log\tilde p^{(2)}_{t_j}-\log\tilde p^{(1)}_{t_j}\]`,
+   "𝒜：欄位允許的字元（數量只允許 0–9 和逗號）；m_j：第 j 個字元的 margin；N-best 在 margin 最小的位置做替換 / 刪除 / 插入，插入只在 argmax 是 blank 的時間步。"],
+  ["候選證據 ev(v)", "原創", String.raw`\[ev(v)=\sum_{r=1}^{4}\mathbf{1}[c(\mathrm{con}_r)=v]+\tfrac12\sum_{r}\sum_{u\in\mathrm{Nbest}_r}e^{\Delta\log p(u)}\mathbf{1}[c(u)=v]+\tfrac12\,\mathbf{1}[c(\mathrm{page})=v]\]`,
+   "c(·)：正規化；con_r：第 r 條軌道的限定字元集解碼；page：整頁 OCR。完全一致時 ev 最大 4.5。E3 = argmax ev。"],
+  ["約束 MAP 求解", "原創", String.raw`\[\hat{\mathbf v}=\arg\min_{\mathbf v}\sum_k-\log P_k(v_k)+\lambda\,\#\mathrm{viol}(\mathbf v),\quad P_k(v)=(1-\varepsilon_f)\frac{ev(v)}{\sum_u ev(u)},\quad \varepsilon_f=0.002+0.2\Big(1-\frac{ev_{top}}{\max(\sum ev,\,4.5)}\Big)\]`,
+   "推導值（候選池沒有、由約束算出）的機率是 ε_f；λ = 6。約束：|q·p − a| ≤ 0.5、Σa = 小計、稅 = round(0.05·小計)、總計 = 小計 + 稅、統一編號檢核碼。"],
+  ["統一編號檢核碼", "引用 [47]", String.raw`\[\sum_{i=1}^{8}\mathrm{digitsum}(d_i w_i)\equiv 0 \pmod 5,\qquad w=(1,2,1,2,1,2,4,1)\]`,
+   "例：37552654 → 位數和 3+5+5+1+2+3+2+4 = 25，可被 5 整除。第 7 位是 7 時，總和 +1 也合法。"],
+  ["Gated Delta Rule", "引用 [5]", String.raw`\[S_t=\alpha_t S_{t-1}\big(I-\beta_t k_t k_t^{\top}\big)+\beta_t v_t k_t^{\top},\qquad o_t=S_t q_t,\qquad \beta_t=\sigma(W_b x_t),\ \ \alpha_t=e^{-e^{A}\,\mathrm{softplus}(W_a x_t+b_{dt})}\]`,
+   "等於對 ½‖S k − v‖² 做一步線上梯度下降（步長 β），再乘上衰減 α。S_t 是每個頭 128×128 的記憶，大小不隨序列長度成長。"],
+  ["決策模型讀出與循環排列去偏", "原創＋引用 [2][37]", String.raw`\[p(L)=\frac{\exp(\ell_L/T)}{\sum_{L'}\exp(\ell_{L'}/T)},\ T=1;\qquad \bar p(o)=\frac1n\sum_{s=0}^{n-1}p_{\pi_s}(o),\quad \pi_s(j)=(j+s)\bmod n\]`,
+   "ℓ_L：預填 Answer: 後標籤 token（' A' = 357、' B' = 417、' C' = 351）的 logit。每個選項在每個位置各出現一次，對位置的固定偏好被平均掉。"],
+  ["選擇性預測與 SGR", "引用 [39][40][43]", String.raw`\[R(\theta)=\frac{\#\{\kappa_i\ge\theta,\ \hat y_i\ne y_i\}}{\#\{\kappa_i\ge\theta\}},\quad U(e,m,\delta)=F^{-1}_{\mathrm{Beta}}(1-\delta;\,e+1,\,m-e),\quad m^*=\max\{m: U(e_m,m,\delta/k)\le\alpha\}\]`,
+   "κ：信心分數（logistic regression）；U：Clopper–Pearson 單側上界；k = ⌈log₂ N⌉ 次檢定用 Bonferroni 校正。0 錯誤時至少需要約 ln(k/δ)/α 個被接受的校準欄位。"],
+  ["McNemar 精確檢定與 bootstrap", "引用 [41][42]", String.raw`\[p=2\Pr[X\le\min(b,c)],\ X\sim\mathrm{Bin}(b+c,\tfrac12);\qquad b=14,c=1:\ p=2\cdot\frac{\binom{15}{0}+\binom{15}{1}}{2^{15}}=9.8\times10^{-4}\]`,
+   "ΔAcc 的 95% CI 以「頁」為單位重抽 2,000 次：同一頁的欄位共享模糊程度與算術關係，不是獨立樣本。"],
+  ["校準與鑑別（Cell 8）", "引用 [29][30][32]", String.raw`\[\mathrm{ECE}=\sum_{m=1}^{M}\frac{|B_m|}{n}\,\big|\mathrm{acc}(B_m)-\mathrm{conf}(B_m)\big|,\qquad \mathrm{AUROC}=\Pr\big[p_i>p_j\ \big|\ y_i=1,\,y_j=0\big]\]`,
+   "M = 10 個等寬區間；AUROC 0.5 代表沒有鑑別力。Phase 3 的 P(Yes) 是 0.452；Phase 5b 的 p_top 是 0.934。"]];
+const REFS = [
+ "Nace.AI (2026-11-11). Introducing Drex for Document Processing. https://www.nace.ai/blog/introducing-drex-for-document-processing",
+ "H2O.ai (2026). H2O-Lightning-4B model card, serve_config.json, h2o_lightning_shim.py. https://huggingface.co/h2oai/h2o-lightning-4b",
+ "Qwen Team (2026). Qwen3.5: Towards Native Multimodal Agents. https://qwen.ai/blog?id=qwen3.5；Qwen3.5-4B config.json；transformers 5.23 modeling_qwen3_5.py",
+ "Qwen Team (2025). Qwen3-VL Technical Report. arXiv:2511.21631",
+ "Yang, S., Kautz, J., Hatamizadeh, A. (2025). Gated Delta Networks: Improving Mamba2 with Delta Rule. ICLR 2025. arXiv:2412.06464",
+ "Qiu, Z. et al. (2025). Gated Attention for Large Language Models. NeurIPS 2025. arXiv:2505.06708",
+ "Vaswani, A. et al. (2017). Attention Is All You Need. NeurIPS 2017. arXiv:1706.03762",
+ "Dosovitskiy, A. et al. (2021). An Image is Worth 16x16 Words. ICLR 2021. arXiv:2010.11929",
+ "Wang, P. et al. (2024). Qwen2-VL (M-RoPE). arXiv:2409.12191",
+ "Shazeer, N. (2020). GLU Variants Improve Transformer. arXiv:2002.05202",
+ "Zhang, B., Sennrich, R. (2019). Root Mean Square Layer Normalization. NeurIPS 2019. arXiv:1910.07467",
+ "Su, J. et al. (2024). RoFormer: Rotary Position Embedding. Neurocomputing 568. arXiv:2104.09864",
+ "Ainslie, J. et al. (2023). GQA. EMNLP 2023. arXiv:2305.13245",
+ "Zhang, Y. et al. (2026). PP-OCRv6: From 1.5M to 34.5M Parameters, Surpassing Billion-Scale VLMs on OCR Tasks. arXiv:2606.13108",
+ "Cui, C. et al. (2025). PaddleOCR 3.0 Technical Report. arXiv:2507.05595",
+ "Liao, M. et al. (2020). Real-time Scene Text Detection with Differentiable Binarization. AAAI 2020. arXiv:1911.08947",
+ "Du, Y. et al. (2022). SVTR: Scene Text Recognition with a Single Visual Model. IJCAI 2022. arXiv:2205.00159",
+ "Graves, A. et al. (2006). Connectionist Temporal Classification. ICML 2006",
+ "Sheng, F., Chen, Z., Xu, B. (2019). NRTR. ICDAR 2019",
+ "Hu, W. et al. (2020). GTC: Guided Training of CTC. AAAI 2020",
+ "Yu, W. et al. (2022). MetaFormer Is Actually What You Need for Vision. CVPR 2022",
+ "Ding, X. et al. (2021). RepVGG. CVPR 2021",
+ "Ding, X. et al. (2024). UniRepLKNet. CVPR 2024",
+ "Cui, C. et al. (2021). PP-LCNet. arXiv:2109.15099",
+ "Hu, J., Shen, L., Sun, G. (2018). Squeeze-and-Excitation Networks. CVPR 2018",
+ "Jaume, G., Ekenel, H. K., Thiran, J.-P. (2019). FUNSD. ICDAR-OST 2019. arXiv:1905.13538",
+ "LeCun, Y. et al. (1998). Gradient-Based Learning Applied to Document Recognition (MNIST). Proc. IEEE 86(11)",
+ "Levenshtein, V. I. (1966). Binary Codes Capable of Correcting Deletions, Insertions, and Reversals. Soviet Physics Doklady 10(8)",
+ "Guo, C. et al. (2017). On Calibration of Modern Neural Networks. ICML 2017",
+ "Naeini, M. P., Cooper, G., Hauskrecht, M. (2015). Obtaining Well Calibrated Probabilities Using Bayesian Binning. AAAI 2015",
+ "Brier, G. W. (1950). Verification of Forecasts Expressed in Terms of Probability. Monthly Weather Review 78(1)",
+ "Hanley, J. A., McNeil, B. J. (1982). The Meaning and Use of the Area under a ROC Curve. Radiology 143(1)",
+ "Zuiderveld, K. (1994). Contrast Limited Adaptive Histogram Equalization. Graphics Gems IV",
+ "Serra, J. (1982). Image Analysis and Mathematical Morphology. Academic Press",
+ "Smith, A. R. (1978). Color Gamut Transform Pairs. SIGGRAPH 1978",
+ "Otsu, N. (1979). A Threshold Selection Method from Gray-Level Histograms. IEEE Trans. SMC 9(1)",
+ "Zheng, C. et al. (2024). Large Language Models Are Not Robust Multiple Choice Selectors. ICLR 2024. arXiv:2309.03882",
+ "Pezeshkpour, P., Hruschka, E. (2024). LLMs Sensitivity to the Order of Options in Multiple-Choice Questions. Findings of NAACL 2024",
+ "Geifman, Y., El-Yaniv, R. (2017). Selective Classification for Deep Neural Networks. NeurIPS 2017",
+ "Clopper, C. J., Pearson, E. S. (1934). The Use of Confidence or Fiducial Limits. Biometrika 26(4)",
+ "McNemar, Q. (1947). Note on the Sampling Error of the Difference between Correlated Proportions. Psychometrika 12(2)",
+ "Efron, B. (1979). Bootstrap Methods: Another Look at the Jackknife. Annals of Statistics 7(1)",
+ "Dunn, O. J. (1961). Multiple Comparisons Among Means. JASA 56(293)",
+ "Geifman, Y., Uziel, G., El-Yaniv, R. (2019). Bias-Reduced Uncertainty Estimation for Deep Neural Classifiers (AURC). ICLR 2019",
+ "Lopresti, D., Zhou, J. (1997). Using Consensus Sequence Voting to Correct OCR Errors. CVIU 67(1)",
+ "Fiscus, J. G. (1997). ROVER. IEEE ASRU 1997",
+ "財政部財政資訊中心 (2021-12-22). 營利事業統一編號檢查碼邏輯修正說明（可被 10 整除改為可被 5 整除）",
+ "加值型及非加值型營業稅法 第 10 條（營業稅稅率 5%）",
+ "Python Software Foundation. The Python Language Reference §3.3.12 Special method lookup",
+ "PaddleX 3.7.2 原始碼：text_recognition/predictor.py:183；pipelines/ocr/pipeline.py:465–476",
+ "Gemini 對話紀錄（2026-11-19～20）：Phase 1–4 的設計與當時的判讀（部分敘述未經獨立查證）",
+ "The Value of Thinking: Learning When to Reason in Hybrid Decision Models (HDM). arXiv:2611.16961（只讀到二手報導）",
+ "Benchmark Heaven. JevBench / ImageJevBench（數字引自 [2]）",
+ "Cox, D. R. (1958). The Regression Analysis of Binary Sequences. JRSS-B 20(2)",
+ "Keys, R. (1981). Cubic Convolution Interpolation for Digital Image Processing. IEEE TASSP 29(6)",
+ "Vatti, B. R. (1992). A Generic Solution to Polygon Clipping. CACM 35(7)",
+ "Wolf, T. et al. (2020). Transformers: State-of-the-Art Natural Language Processing. EMNLP 2020 Demos"];
+
+/* ---------------- 目錄 ---------------- */
+const TOC = [["top", "摘要"], ["goal", "目標與標準"], ["timeline", "實驗時間線"], ["phase14", "Phase 1–4"], ["system", "Phase 5 系統"],
+  ["models", "引用的架構"], ["results", "E1–E5 結果"], ["gate", "人工介入"], ["decider", "決策模型"], ["methods", "方法與公式"], ["close", "結論與限制"], ["refs", "參考文獻"]];
+for (const id of ["tocList", "tocList2"]) document.getElementById(id).innerHTML = TOC.map(([h, t]) => `<li><a href="#${h}">${t}</a></li>`).join("");
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) document.querySelectorAll("nav.toc a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
+}), { rootMargin: "-20% 0px -70% 0px" });
+document.querySelectorAll("main section").forEach(s => io.observe(s));
+
+/* ---------------- 本機才有上傳辨識 ---------------- */
+fetch("/api/health", { cache: "no-store" }).then(r => { if (!r.ok) throw 0; $("#demoBtn").hidden = false; $("#demoLink").hidden = false; })
+  .catch(() => { $("#demoNote").hidden = false; });
+
+/* ---------------- 燈箱 ---------------- */
+function zoom(src, alt) { $("#lbImg").src = src; $("#lbImg").alt = alt || ""; $("#lightbox").hidden = false; $("#lbClose").focus(); }
+$("#lbClose").onclick = () => { $("#lightbox").hidden = true; };
+$("#lightbox").onclick = e => { if (e.target.id === "lightbox") $("#lightbox").hidden = true; };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#lightbox").hidden = true; });
+document.addEventListener("click", e => { const im = e.target.closest("figure img, .panel img"); if (im) zoom(im.src, im.alt); });
+
+/* ---------------- 時間線 ---------------- */
+function showStep(i) {
+  document.querySelectorAll(".step").forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+  const s = STEPS[i];
+  $("#stepPanel").innerHTML = `<dl><div><dt>做了什麼</dt><dd>${s.what}</dd></div><div><dt>結果</dt><dd>${s.res}</dd></div>
+    <div><dt>下一步的決定</dt><dd><b>${s.dec}</b></dd></div></dl><img src="${s.img}" alt="${s.t} 的代表圖">`;
+}
+$("#steps").innerHTML = STEPS.map((s, i) => `<button class="step" role="tab" aria-pressed="false" data-i="${i}"><b>${s.t}</b>${s.c}</button>`).join("");
+document.querySelectorAll(".step").forEach(b => b.onclick = () => showStep(+b.dataset.i));
+showStep(0);
+
+/* ---------------- 表格 ---------------- */
+$("#flawTable tbody").innerHTML = FLAWS.map(r => `<tr><td class="num">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+$("#pairTable tbody").innerHTML = PAIRS.map(r => `<tr${r[0].startsWith("E4 → E5（沒") ? ' class="key"' : ""}><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="num">${r[4]}</td></tr>`).join("");
+$("#chgTable tbody").innerHTML = CHG.map(r => `<tr${r[0].includes("po_080") ? ' class="key"' : ""}><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td>${r[4]}</td></tr>`).join("");
+$("#probePairs tbody").innerHTML = PROBE_PAIRS.map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="n">${r[4]}</td></tr>`).join("");
+$("#accTable").innerHTML = `<thead><tr><th>系統</th>${COND.map(c => `<th class="n">${c[1].replace(/（.*/, "")}</th>`).join("")}</tr></thead><tbody>` +
+  SYS.map((s, i) => `<tr${s === "E5" ? ' class="key"' : ""}><td class="num">${s}</td>${COND.map(c => `<td class="n">${ACC[c[0]][i].toFixed(2)}</td>`).join("")}</tr>`).join("") + "</tbody>";
+$("#refList").innerHTML = REFS.map((r, i) => `<li id="ref-${i + 1}">${esc(r).replace(/(https?:\/\/[^\s；，]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')}</li>`).join("");
+
+/* ---------------- 圖庫 ---------------- */
+function gallery(el, items) {
+  const box = document.getElementById(el);
+  box.innerHTML = `<div class="seg" role="tablist">${items.map((it, i) => `<button aria-pressed="${i === 0}" data-i="${i}">${it[0]}</button>`).join("")}</div><figure></figure>`;
+  const show = i => {
+    box.querySelectorAll(".seg button").forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+    const it = items[i];
+    box.querySelector("figure").innerHTML = `<img src="${it[1]}" alt="${it[0]} 架構圖" loading="lazy"><figcaption><span class="tag${it[2].startsWith("原創") ? " orig" : ""}">${it[2]}</span>${it[3]}（點圖放大）</figcaption>`;
+  };
+  box.querySelectorAll(".seg button").forEach(b => b.onclick = () => show(+b.dataset.i));
+  show(0);
+}
+gallery("galSystem", GAL_SYS); gallery("galModels", GAL_MOD);
+
+/* ---------------- 共用：SVG 與提示框 ---------------- */
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e;
+}
+function tipper(box) {
+  const t = document.createElement("div"); t.className = "tip"; t.hidden = true; box.appendChild(t);
+  return {
+    show(evt, html) { const r = box.getBoundingClientRect(); t.innerHTML = html; t.hidden = false;
+      t.style.left = `${evt.clientX - r.left}px`; t.style.top = `${evt.clientY - r.top}px`; },
+    hide() { t.hidden = true; } };
+}
+
+/* ---------------- 圖 1：準確率（水平長條，單一序列） ---------------- */
+function accChart() {
+  const box = $("#accChart");
+  box.innerHTML = `<div class="ctl"><span class="title">欄位完全比對準確率（%）</span><div class="seg" id="condSeg">${COND.map((c, i) => `<button aria-pressed="${i === 0}" data-k="${c[0]}">${c[1]}</button>`).join("")}</div></div>`;
+  const W = 760, rowH = 34, top = 8, left = 54, right = 70, H = top + SYS.length * rowH + 30;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "E1 到 E5 的準確率長條圖" }, box);
+  const tip = tipper(box);
+  const draw = k => {
+    svg.innerHTML = "";
+    const vals = ACC[k], lo = k === "stamped" || k === "stp" ? 0 : Math.floor((Math.min(...vals) - 5) / 5) * 5, hi = 100;
+    const x = v => left + (v - lo) / (hi - lo) * (W - left - right);
+    for (let v = lo; v <= hi; v += (hi - lo) / 5) {
+      el("line", { x1: x(v), x2: x(v), y1: top, y2: top + SYS.length * rowH, class: "gridl" }, svg);
+      el("text", { x: x(v), y: top + SYS.length * rowH + 18, "text-anchor": "middle", class: "lbl" }, svg, v.toFixed(0));
+    }
+    SYS.forEach((s, i) => {
+      const y = top + i * rowH + 6, w = Math.max(2, x(vals[i]) - left);
+      el("text", { x: left - 10, y: y + 15, "text-anchor": "end", class: "lbl" }, svg, s);
+      const r = el("rect", { x: left, y, width: w, height: rowH - 12, rx: 4, fill: s === "E5" ? "var(--seal)" : "var(--s1)" }, svg);
+      el("text", { x: left + w + 8, y: y + 15, class: "vlbl" }, svg, vals[i].toFixed(2));
+      r.addEventListener("mousemove", e => tip.show(e, `${s}：${vals[i].toFixed(2)}%`)); r.addEventListener("mouseleave", tip.hide);
+    });
+    el("line", { x1: left, x2: left, y1: top, y2: top + SYS.length * rowH, class: "base" }, svg);
+  };
+  box.querySelectorAll("#condSeg button").forEach(b => b.onclick = () => {
+    box.querySelectorAll("#condSeg button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); draw(b.dataset.k); });
+  draw("all");
+  const note = document.createElement("p"); note.className = "small muted"; note.style.margin = "6px 0 0";
+  note.textContent = "E5 以印章紅標出。橫軸起點隨情境調整（蓋章與整頁全對從 0 開始），數值見下表。"; box.appendChild(note);
+}
+accChart();
+
+/* ---------------- McNemar 計算機 ---------------- */
+function lgamma(z) { const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgamma(1 - z);
+  z -= 1; let x = c[0]; for (let i = 1; i < g + 2; i++) x += c[i] / (z + i); const t = z + g + 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x); }
+function mcnemar(b, c) {
+  const n = b + c; if (n === 0) return 1;
+  const k = Math.min(b, c); let logs = [];
+  for (let i = 0; i <= k; i++) logs.push(lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1) - n * Math.LN2);
+  const m = Math.max(...logs), lp = m + Math.log(logs.reduce((s, v) => s + Math.exp(v - m), 0)) + Math.LN2;
+  return Math.min(1, Math.exp(lp)); }
+function fmtP(p) { if (p >= 0.001) return p.toFixed(4); const e = Math.floor(Math.log10(p)); return `${(p / 10 ** e).toFixed(2)} × 10<sup>${e}</sup>`; }
+function calc() {
+  const b = Math.max(0, Math.floor(+$("#cb").value || 0)), c = Math.max(0, Math.floor(+$("#cc").value || 0)), p = mcnemar(b, c);
+  $("#calcOut").innerHTML = `p = 2·Pr[X ≤ ${Math.min(b, c)}]，X ~ Bin(${b + c}, ½)<br><b>p = ${fmtP(p)}</b>　${p < 0.05 ? "在 0.05 水準顯著" : "不顯著"}`;
+}
+$("#cb").oninput = calc; $("#cc").oninput = calc;
+$("#calcPresets").innerHTML = [["E1b → E4", 227, 9], ["E4 → E5", 14, 1], ["沒看過的壓力頁", 7, 0], ["native vs letter", 29, 4], ["Cell 10 類型：+3 / −2", 3, 2]]
+  .map(([t, b, c]) => `<button class="btn" data-b="${b}" data-c="${c}">${t}（${b} : ${c}）</button>`).join("");
+document.querySelectorAll("#calcPresets button").forEach(x => x.onclick = () => { $("#cb").value = x.dataset.b; $("#cc").value = x.dataset.c; calc(); });
+calc();
+
+/* ---------------- 閘門表 ---------------- */
+function gateTable(a) {
+  document.querySelectorAll("#alphaSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.a === a)));
+  $("#gateTable").innerHTML = `<thead><tr><th>系統</th><th class="n">自動化率</th><th class="n">實測風險</th><th class="n">每頁人工欄位</th></tr></thead><tbody>` +
+    SYS.map(s => { const [cov, risk, touch] = GATE[s][a];
+      return `<tr${s === "E5" ? ' class="key"' : ""}><td class="num">${s}</td><td class="n">${cov.toFixed(1)}%</td><td class="n">${risk === null ? "—" : risk.toFixed(2) + "%"}</td><td class="n">${touch.toFixed(2)}</td></tr>`; }).join("") + "</tbody>";
+  $("#gateNote").textContent = a === "0.5" ? "α = 0.5% 時所有系統的覆蓋率都是 0：要以 95% 信心保證 0.5%，即使 0 錯誤也需要約 1,060 個被接受的校準欄位，校準集還不夠大。"
+    : `α = ${a}%：每頁平均 23.71 個欄位；實測風險都低於 α。`;
+}
+$("#alphaSeg").innerHTML = ["0.5", "1", "2"].map(a => `<button data-a="${a}">α = ${a}%</button>`).join("");
+document.querySelectorAll("#alphaSeg button").forEach(b => b.onclick = () => gateTable(b.dataset.a));
+gateTable("1");
+
+/* ---------------- 圖 2：損益平衡 ---------------- */
+function beChart() {
+  const box = $("#beChart");
+  box.innerHTML = `<div class="ctl"><span class="title">決策模型要多準才值得用（Cell 9 模擬）</span><div class="legend"><span><i style="background:var(--s1)"></i>E5（模擬決策模型）</span><span><i style="background:var(--muted)"></i>E4 = 99.31%</span><span><i style="background:var(--seal)"></i>實測選擇題 98.3%</span></div></div>`;
+  const W = 760, H = 300, L = 56, R = 24, T = 14, B = 40;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "模擬決策模型準確率與 E5 欄位準確率" }, box);
+  const tip = tipper(box);
+  const x = v => L + (v - 50) / 50 * (W - L - R), y = v => T + (99.9 - v) / (99.9 - 97.4) * (H - T - B);
+  for (const v of [97.5, 98.0, 98.5, 99.0, 99.5]) { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "gridl" }, svg); el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", class: "lbl" }, svg, v.toFixed(1)); }
+  for (const v of [50, 60, 70, 80, 90, 100]) el("text", { x: x(v), y: H - B + 20, "text-anchor": "middle", class: "lbl" }, svg, v + "%");
+  el("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle", class: "lbl" }, svg, "模擬決策模型的準確率 a");
+  el("line", { x1: L, x2: W - R, y1: y(99.31), y2: y(99.31), stroke: "var(--muted)", "stroke-dasharray": "5 4", "stroke-width": 1.5 }, svg);
+  el("line", { x1: x(98.3), x2: x(98.3), y1: T, y2: H - B, stroke: "var(--seal)", "stroke-width": 1.5 }, svg);
+  el("text", { x: x(98.3) - 6, y: H - B - 8, "text-anchor": "end", class: "lbl" }, svg, "實測選擇題 98.3%");
+  el("text", { x: L + 6, y: y(99.31) - 6, class: "lbl" }, svg, "E4 = 99.31%");
+  el("polyline", { points: BE.map(p => `${x(p[0])},${y(p[1])}`).join(" "), fill: "none", stroke: "var(--s1)", "stroke-width": 2 }, svg);
+  BE.forEach(p => { const c = el("circle", { cx: x(p[0]), cy: y(p[1]), r: 5, fill: "var(--s1)", stroke: "var(--sheet)", "stroke-width": 2 }, svg);
+    const hit = el("circle", { cx: x(p[0]), cy: y(p[1]), r: 14, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", e => tip.show(e, `a = ${p[0]}%：E5 ${p[1].toFixed(2)}%，修好 / 改壞 ${p[2]}`)); hit.addEventListener("mouseleave", tip.hide); });
+  el("text", { x: x(100) - 14, y: y(99.73) + 4, "text-anchor": "end", class: "lbl" }, svg, "完美決策模型 99.73%");
+  const n = document.createElement("p"); n.className = "small muted"; n.style.margin = "6px 0 0";
+  n.textContent = "a = 90% 時修好 13、改壞 18（淨負）；a = 95% 時修好 11、改壞 7。真正的決策模型在 E5 的選擇題答對 59/60，E5 得到 99.70%。"; box.appendChild(n);
+}
+beChart();
+
+/* ---------------- 圖 3：大樣本（分組長條，三序列） ---------------- */
+function probeChart() {
+  const box = $("#probeChart");
+  box.innerHTML = `<div class="ctl"><span class="title">同一批題目上的準確率（%）</span><div class="legend">${PROBE.series.map(s => `<span><i style="background:var(${s[2]})"></i>${s[0]}</span>`).join("")}</div></div>`;
+  const W = 760, H = 300, L = 44, R = 10, T = 18, B = 44, G = PROBE.groups.length, S = PROBE.series.length;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "決策模型與 OCR 第一名的準確率比較" }, box);
+  const tip = tipper(box);
+  const gw = (W - L - R) / G, bw = (gw - 26) / S, y = v => T + (100 - v) / 100 * (H - T - B);
+  for (const v of [0, 25, 50, 75, 100]) { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "gridl" }, svg); el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", class: "lbl" }, svg, v); }
+  PROBE.groups.forEach((g, gi) => {
+    PROBE.series.forEach((s, si) => {
+      const v = s[1][gi], x0 = L + gi * gw + 13 + si * bw;
+      const r = el("rect", { x: x0 + 1, y: y(v), width: bw - 2, height: Math.max(1, y(0) - y(v)), rx: 3, fill: `var(${s[2]})` }, svg);
+      el("text", { x: x0 + bw / 2, y: y(v) - 5, "text-anchor": "middle", class: "vlbl", style: "font-size:10.5px" }, svg, v ? v.toFixed(1) : "0");
+      r.addEventListener("mousemove", e => tip.show(e, `${g}｜${s[0]}：${v.toFixed(2)}%`)); r.addEventListener("mouseleave", tip.hide);
+    });
+    el("text", { x: L + gi * gw + gw / 2, y: H - B + 20, "text-anchor": "middle", class: "lbl" }, svg, g);
+  });
+  el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), class: "base" }, svg);
+  const n = document.createElement("p"); n.className = "small muted"; n.style.margin = "6px 0 0";
+  n.textContent = "「OCR 答錯」那組的 OCR 準確率依定義為 0；原生格式在這組救回 84.9%，舊格式 72.2%。"; box.appendChild(n);
+}
+probeChart();
+
+/* ---------------- 圖 4：信心分箱 ---------------- */
+function confChart() {
+  const box = $("#confChart");
+  box.innerHTML = `<div class="ctl"><span class="title">native：依信心 p_top 分箱的準確率</span></div>`;
+  const W = 760, H = 240, L = 44, R = 10, T = 22, B = 46;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "信心分箱的準確率" }, box);
+  const tip = tipper(box);
+  const bw = (W - L - R) / CONF.length, y = v => T + (100 - v) / 100 * (H - T - B);
+  for (const v of [0, 50, 100]) { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "gridl" }, svg); el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", class: "lbl" }, svg, v + "%"); }
+  CONF.forEach((c, i) => {
+    const x0 = L + i * bw + bw * 0.22, w = bw * 0.56;
+    const r = el("rect", { x: x0, y: y(c[2]), width: w, height: y(0) - y(c[2]), rx: 4, fill: i < 3 ? "var(--s2)" : "var(--s1)" }, svg);
+    el("text", { x: x0 + w / 2, y: y(c[2]) - 6, "text-anchor": "middle", class: "vlbl" }, svg, c[2].toFixed(1) + "%");
+    el("text", { x: x0 + w / 2, y: H - B + 18, "text-anchor": "middle", class: "lbl" }, svg, c[0]);
+    el("text", { x: x0 + w / 2, y: H - B + 34, "text-anchor": "middle", class: "lbl" }, svg, `n = ${c[1].toLocaleString()}`);
+    r.addEventListener("mousemove", e => tip.show(e, `p_top ${c[0]}：${c[1]} 題，準確率 ${c[2]}%`)); r.addEventListener("mouseleave", tip.hide);
+  });
+  el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), class: "base" }, svg);
+  const n = document.createElement("p"); n.className = "small muted"; n.style.margin = "6px 0 0";
+  n.innerHTML = '<span style="color:var(--s2)">■</span> p_top &lt; 0.85（80 題，建議送人工）　<span style="color:var(--s1)">■</span> p_top ≥ 0.85（2,590 題，準確率 99.9%）'; box.appendChild(n);
+}
+confChart();
+
+/* ---------------- 公式 ---------------- */
+$("#formulas").innerHTML = FORMULAS.map((f, i) => `<details class="f"${i < 2 ? " open" : ""}><summary>${f[0]} <span class="tag${f[1].startsWith("原創") ? " orig" : ""}">${f[1]}</span></summary><div class="body">${f[2]}<p class="small">${f[3]}</p></div></details>`).join("");
+</script>

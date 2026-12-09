@@ -1,0 +1,202 @@
+# AxiomOCR
+
+**零 VLM 為主的台灣單據 OCR 與欄位抽取**：統一發票、收據、車票 / 乘車證明、採購單，以及國外收據與發票。
+PaddleOCR 讀字之後，不靠大型視覺語言模型生成文字，而是用「多軌 OCR ＋ 限定字元集 CTC ＋ 領域約束 ＋ 發票制度與登記資料」在既有候選中**選擇**與**推導**；
+決策模型（E5）與 VLM 第二讀者（E6）是可選的。
+
+*Zero-VLM OCR and key-information extraction for Taiwan invoices, receipts and tickets: PaddleOCR + multi-track OCR + charset-constrained CTC +
+constraint solving + a domain-knowledge layer; an optional 4B decision model (E5) and a VLM second reader (E6).*
+
+- 程式碼：本倉庫（私人）
+- 模型：Hugging Face 上 7 個私人模型庫（E1、E1b、E2、E3、E4、E5、E6），見下方「模型」
+- 實驗紀錄：[`findings.md`](findings.md)（每個實驗的方法、數字、統計檢定）、[`research_notes.md`](research_notes.md)、[`progress.md`](progress.md)、
+  [`task_plan.md`](task_plan.md)；簡報由 [`presentation/src/build_deck.py`](presentation/src/build_deck.py) 產生（Phase 1–21）
+
+## 架構
+
+```
+影像 / PDF
+  │  load_document（PDF 每頁一張；長邊 ≤ 2400 px）
+  ▼
+E1  整頁 OCR（PaddleOCR PP-OCRv6 det + rec）──── 字高 < 14 px → 整頁放大 2 倍再跑一次（Phase 21 ③）
+  │                                               電子發票 QR Code（財政部規格）、勾選框（Phase 21 ④，純幾何）
+  ▼
+版面分析：格線 → 儲存格 → 欄位角色（台灣 PO / 發票模板；沒有格線的收據用 key → value 配對）
+  ▼
+E1b 每個欄位框只辨識一次 ＋ 選擇性閘門（logistic；最強的純 OCR 基準）
+E2  4 條測試時增強軌（緊貼 ROI、紅章濾除、對比、第二辨識模型 RepSVTR）→ 投票
+E3  依欄位型別限定字元集的 CTC 解碼 ＋ N-best 候選
+E4  約束求解：數量 × 單價 = 金額、Σ = 小計、稅 5%、總計、統編檢核碼、日期、大寫 = 總計
+    → 領域知識層 K1–K9（財政部營業登記、街道表、已知買受人、日期文法；只選擇 / 推導、不生成）
+    → 通用 key → value 配對（kv_link：多語詞庫 ＋ 幾何 ＋ key 讀錯容錯）→ 核銷固定欄位（schema）
+    → 國外單據：欄位角色排序器（梯度提升樹）、店名行排序器（LiLT）、地址行排序器、明細錨點
+  ▼                                                                 ← E1–E4：零 VLM、零 LLM（部署包預設）
+E5  決策模型 H2O-Lightning-4B：知識層之後仍有歧義的欄位，把候選列成選項取機率（只挑選、不生成）
+E6  OCRia-1 讀整頁當第二讀者 → 與 E4 / E5 逐欄融合（唯一用到 VLM 的方法）
+  ▼
+頁面結果 JSON（E1–E6 同一種格式，見「輸出格式」）→ 網頁 / API / 部署包
+```
+
+| 方法 | 做法 | 合成台灣 PO 基準集（140 頁 / 3,340 欄位） | 真實單據 |
+|---|---|---|---|
+| E1 | 整頁 OCR | 91.20% | — |
+| E1b | 每欄只讀一次 ＋ 閘門 | 92.78% | 師大 10 張（Phase 10 版）70.3% |
+| E2 | 4 軌投票 | 95.03% | — |
+| E3 | 限定字元集 CTC ＋ N-best | 94.34% | — |
+| E4 | 約束求解 ＋ 知識層（零 VLM） | 99.31% | 師大 182 欄 97.8%（開發集）；FATURA 測試版型固定欄位 97.5%；**沒看過的台灣單據 40 張（測試集）：核銷欄位 58.2%、key → value 配對 37.9%** |
+| E5 | E4 ＋ 決策模型 | 99.70%（每頁送人工 0.04 欄，α = 1%） | 6 個資料集 3,137 份都不比 E4 差 |
+| E6 | E4 / E5 ＋ OCRia-1 | — | 師大 182 欄 98.4%（開發集） |
+
+開發集 / 測試集如實標示：師大 10 張、台灣 15 張是開發集（規則看著它們設計）；FATURA 的 10 個測試版型與 Phase 21 的 Wikimedia Commons 台灣單據 40 張是測試集
+（兩版凍結後只跑一次）。各階段的完整數字與限制見 `findings.md`。
+
+**注意：開發集的數字高估新格式的單據。** Phase 21 預先登記的測試（Commons 台灣單據 40 張：電子發票證明聯、統一發票、收據、車票各 10 張）：
+key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2%（開發集 79.6%）；Phase 21 版比 Phase 20 版只多 1 組配對（p = 1）。
+事後分析：OCR 讀得到值 96%，錯的主要是新格式的 key → value 配對（電子發票證明聯的「賣方：統編」、沒有分隔符號的 key、一行多個 key）。
+新格式的單據請先在網頁上檢查配對結果，或把錯的格式加進開發集。
+
+## 模型
+
+每個方法一個 Hugging Face 模型庫（私人），依需要選擇；每個模型庫的 README（模型卡）有內容、出處、授權與推論範例。
+E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 之上，所以也要 E4。
+
+| 方法 | 模型庫 | 大小 | 內容 |
+|---|---|---|---|
+| E1 | [WadePTCZ/AxiomOCR-E1-fullpage-ocr](https://huggingface.co/WadePTCZ/AxiomOCR-E1-fullpage-ocr) | 133 MB | PP-OCRv6 det ＋ rec |
+| E1b | [WadePTCZ/AxiomOCR-E1b-roi-rec-once](https://huggingface.co/WadePTCZ/AxiomOCR-E1b-roi-rec-once) | 133 MB | 同上 ＋ 選擇性閘門 |
+| E2 | [WadePTCZ/AxiomOCR-E2-tta-multitrack-vote](https://huggingface.co/WadePTCZ/AxiomOCR-E2-tta-multitrack-vote) | 157 MB | 同上 ＋ 第二辨識模型 RepSVTR |
+| E3 | [WadePTCZ/AxiomOCR-E3-charset-ctc-nbest](https://huggingface.co/WadePTCZ/AxiomOCR-E3-charset-ctc-nbest) | 157 MB | 同 E2（限定字元集的 CTC 解碼） |
+| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 979 MB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型（**零 VLM 預設**） |
+| E5 | [WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b](https://huggingface.co/WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b) | 8.9 GB | 同 E2 ＋ H2O-Lightning-4B 決策模型 |
+| E6 | [WadePTCZ/AxiomOCR-E6-dual-reader-ocria1](https://huggingface.co/WadePTCZ/AxiomOCR-E6-dual-reader-ocria1) | 9.8 GB | 同 E2 ＋ OCRia-1（VLM 第二讀者）＋ 融合參數 |
+
+## 目錄
+
+| 路徑 | 內容 |
+|---|---|
+| `webapp/` | 管線與網頁（FastAPI）：`runner.py`（E1–E6 管線）、`layout.py`、`ocr_core.py`、`knowledge.py`（知識層）、`kv_link.py`、`schema.py`、`key_fuzzy.py`、`checkbox.py`、`seller_rank.py`、`fusion.py`（E6）、`decider_*.py`（E5）、`app.py`（網頁 / API）、`measure.py`（部署量測） |
+| `webapp/data/` | 小的資料檔（閘門、街道表、繁簡字表、已知買受人）；權重與登記資料從 Hugging Face 的 E4 模型庫下載 |
+| `deploy/` | 部署包（`make_bundle.py`、純 cmd 的 `.bat`、Docker）、Hugging Face 發佈（`make_hf_release.py`）、`部署說明.md` |
+| `phase8_results/` … `phase21_results/` | 每個階段的實驗程式（只有 `.py`；快取與圖片不進版控，因為含私人單據的文字） |
+| `presentation/src/` | 產生完整實驗簡報的程式（python-pptx） |
+
+## 安裝
+
+```bat
+git clone https://github.com/wadePTCZ/AxiomOCR.git
+cd AxiomOCR
+conda create -n axiomocr python=3.12 -y && conda activate axiomocr
+python -m pip install -r requirements.txt
+rem torch（LiLT、E5、E6 需要）：見 requirements.txt 開頭的說明
+```
+
+模型與資料（Hugging Face 私人模型庫，需要 `hf auth login`）：
+
+```bat
+rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器
+hf download WadePTCZ/AxiomOCR-E4-constraint-solver --local-dir output/E4_constraint_solver
+copy output\E4_constraint_solver\knowledge\registry.sqlite webapp\data\
+copy output\E4_constraint_solver\kie_ranker.pkl webapp\data\
+xcopy /E /I output\E4_constraint_solver\webapp_data webapp\data
+
+rem 可選：E5（決策模型，需要 GPU 約 9 GB）、E6（OCRia-1，需要 GPU 約 10.5 GB）
+hf download WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b --local-dir output/E5_decider_h2o_lightning_4b
+hf download WadePTCZ/AxiomOCR-E6-dual-reader-ocria1 --local-dir output/E6_dual_reader_ocria1
+```
+
+`webapp/model_paths.py` 會先找 `output/E*/<模型名稱>/`，找不到才用 PaddleX / Hugging Face 的預設快取。
+財政部營業登記資料每天更新：`python webapp/update_registry.py` 會下載最新的 BGMOPEN1 並重建 `registry.sqlite` 與 `streets.json`。
+
+沒有 NVIDIA GPU 的電腦（例如 16 GB 的部署電腦）：PaddleOCR 用 OpenVINO CPU（需要 `onnx/` 裡的 ONNX 模型，轉換方法見 `phase18_results/convert_onnx.md`），
+或直接用部署包（`deploy/make_bundle.py` 產生的 `output/`：附可攜的 Python，雙擊 `start.bat`）。詳見 [`deploy/部署說明.md`](deploy/部署說明.md)。
+
+## 使用
+
+網頁：`python webapp/app.py` → http://127.0.0.1:8000/demo（上傳圖片或 PDF，勾選要看的方法 E1…E6；同網域的人可以連：`HOST=0.0.0.0`）。
+
+Python：
+
+```python
+import sys; sys.path.insert(0, "webapp")
+from runner import Pipeline, load_document, upscale_image
+
+pipe = Pipeline()
+for img in load_document("invoice.jpg"):
+    res, _ = pipe.process_page(img, False, print)          # E1–E4 ＋ 知識層（零 VLM）；plan={"upto": "E1"} 只跑整頁 OCR
+    if res.get("upscale"):                                 # 字太小時管線用放大的頁面；E5 / E6 要用同一張
+        img = upscale_image(img, res["upscale"])
+    # pipe.decide_page(img, res, print)                    # E5（需要 GPU）
+    # pipe.fuse_page(img, res, True, print)                # E6（需要 GPU）
+    print({s["key"]: s.get("value") for s in res["schema"]["slots"]})
+```
+
+部署電腦的速度與記憶體：`measure.bat [影像…] [--cpus N]`（部署包）或 `python webapp/measure.py`。
+
+### 開關（環境變數）
+
+| 變數 | 預設 | 作用 |
+|---|---|---|
+| `OCR_DEVICE` | `auto` | `cpu` / `gpu`；沒有 NVIDIA 時用 OpenVINO（`OCR_ACCEL`） |
+| `SELLER_MODEL` | `lilt` | 國外單據店名行：`lilt`（LiLT）/ `gbdt`（梯度提升樹，不載入 torch） |
+| `KEY_FUZZY` | `1` | key 本身讀錯的容錯（CTC 候選的對數概似比，τ = ln 10） |
+| `CHECKBOX` | `1` | 勾選框偵測與對應 |
+| `UPSCALE`、`UPSCALE_T`、`UPSCALE_K` | `1`、`14`、`2` | 字高 < T px 時整頁放大 min(K, 3200 / 長邊) 倍 |
+| `E5_MODE` | `kfirst` | 決策模型排在知識層之後 |
+| `LOW_MEM` | 自動（≤ 20 GB RAM） | 模型輪流使用：E1–E4 → 放掉 → E5 → 放掉 → E6 |
+
+## 輸出格式（E1–E6 相同）
+
+每一頁一個 JSON 物件；E1 到 E6 不是各自輸出不同的格式，而是寫進同一個欄位物件的 `values` / `canon`：
+
+```jsonc
+{
+  "width": 1240, "height": 1754,
+  "upscale": 2.0,                       // 可選：③ 的放大倍數（座標以放大後為準）
+  "fields": [{
+    "id": 0, "key": "total", "label": "總計", "type": "amount", "group": "...", "roi": [x0, y0, x1, y1],
+    "values": {"E1": "...", "E1b": "...", "E2": "...", "E3": "...", "E4": "...", "E5": "...", "E6": "..."},   // 顯示值；沒跑 = null
+    "canon":  {"E1": "...", "...": "..."},                                                              // 正規化值（日期 YYYY-MM-DD、金額、統編）
+    "flags":  {"E4": {"fmt_ok": true, "row_ok": true, "doc_ok": true, "derived": false}, "E5": null},   // 約束檢查
+    "gate":   {"E4": {"accept": true, "p": 0.99}},                                                      // 選擇性閘門
+    "tracks": [{"name": "tight", "raw": "...", "score": 0.98, "nbest": [["...", 0.97]]}]                // E2 / E3 的軌與候選
+  }],
+  "lines": [{"box": [x0, y0, x1, y1], "text": "...", "score": 0.99}],   // 整頁 OCR 的每一行
+  "cells": [],                                                           // 版面分析的格子
+  "summary": {"layout_mode": "...", "timing": {"E1 整頁 OCR": 1.2}, "plan": {"upto": "E4", "methods": ["E1", "E1b", "E2", "E3", "E4"]}},
+  "schema": {                                                            // 核銷固定欄位（最後一個系統的版本）
+    "category": "...", "doc_type": "...",
+    "slots": [{"key": "date", "label": "開立日期", "value": "...", "src": "...", "conf": 0.9, "review": false}],
+    "items": [], "checks": [], "missing": [], "pairs": [{"key": "...", "value": "...", "how": "kv|checkbox", "score": 0.9}]
+  },
+  "schema_by": {"E4": {}, "E5": {}, "E6": {}},                          // 依系統分開的 schema（只跑 E1 時是 E1）
+  "checkboxes": [], "einvoice_qr": {}, "vlm_markdown": "..."            // 可選
+}
+```
+
+一致性檢查：`phase21_results/check_output_format.py` 透過網頁 API 送「只有 E1」「到 E1b」「E1–E6 全部」三種計畫，檢查頂層欄位、`values` / `canon` 的 7 個鍵、
+有跑的系統都有值、`schema_by` 每個系統的鍵相同。
+
+## 訓練方式
+
+E1–E6 的辨識、決策、VLM 模型都是官方預訓練權重，本專案**沒有**微調它們。本專案訓練 / 擬合的是：
+
+| 產物 | 方法 | 訓練資料 | 指令 |
+|---|---|---|---|
+| `E1b/E4/E5_gate.json`、`webapp/data/gate.json` | 選擇性閘門：StandardScaler ＋ LogisticRegression；門檻用 SGR（Clopper–Pearson，δ = 0.05） | 合成台灣 PO 基準集的偶數頁（校準集） | `python webapp/fit_gate.py <run_dir>` |
+| `kie_ranker.pkl` | 國外單據的欄位角色排序器（HistGradientBoosting；弱標籤：候選值與標註相同 = 正例） | SROIE / CORD / WildReceipt / FATURA 的訓練切分 | `python phase15_results/train_ranker.py <webapp> <train_dir> <out.pkl>` |
+| `seller_ranker.pkl` | 店名行排序器（梯度提升樹；三個資料集總權重相同） | SROIE / WildReceipt / FATURA 訓練版型 | `python phase19_results/train_seller.py` |
+| `addr_ranker.pkl` | 地址行排序器（只補空的） | 同上 ＋ WildReceipt train、FATURA 40 個訓練版型 | `python phase20_results/train_lines.py` |
+| `kv_keys.pkl` | key 分類器（字元 n-gram ＋ 邏輯迴歸；詞庫找不到 key 時的後備） | WildReceipt train、CORD train（CORD dev 保留） | `python -I phase20_results/train_keyclf.py` |
+| `lilt_seller/` | LiLT ＋ XLM-RoBERTa（`nielsr/lilt-xlm-roberta-base`，MIT）店名行分類，fp16 | 與店名行排序器相同的候選行與標籤 | `python phase20_results/lilt/lilt_seller.py` |
+| `registry.sqlite`、`streets.json` | 財政部營業登記 → 統編查詢、縣市 → 街道表 | BGMOPEN1（政府資料開放授權條款－第 1 版） | `python webapp/update_registry.py` |
+
+資料集（不在本倉庫）：SROIE（ICDAR 2019）、CORD、WildReceipt、FATURA、增值税发票数据集，放在 `dataset/`；合成台灣 PO 基準集由 Phase 1–5 的筆記本（`OCR.ipynb`、`OCR_phase5.ipynb`）產生；筆記本含圖片輸出，不在本倉庫。
+評測與成對比較：`phase19_results/slot_errors.py`（固定欄位）、`phase19_results/eval_kv.py`（key → value）、`phase20_results/eval_tw.py`、
+`phase21_results/eval_tw21.py` ＋ `test_compare.py`（McNemar 精確檢定、文件層級 bootstrap）。
+
+## 資料與授權
+
+- 不進版控：模型權重、資料集、部署包 `output/`、使用者的私人單據（`參考資料/`）、測試集的圖與 GT、含私人單據文字的實驗快取、密鑰（見 `.gitignore`）。
+- 第三方模型：PaddleOCR PP-OCRv6 / RepSVTR（Apache-2.0）、H2O-Lightning-4B（Apache-2.0）、OCRia-1（OCRia-1 License，修改版 OpenRAIL-M：
+  前一年營收超過 200 萬美元的組織商用要另外授權）、LiLT base（MIT）。
+- 本專案的程式與參數：倉庫擁有者保留權利（尚未選定開源授權）。

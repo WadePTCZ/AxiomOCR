@@ -1,0 +1,9 @@
+# 由 make_bundle.py 複製成 output\.dockerignore：建置內容只送程式與套件清單（模型 20 GB 在執行時掛載，不送進建置）
+*
+!webapp
+!docker
+!setup/requirements-vlm.txt
+webapp/uploads
+webapp/**/__pycache__
+webapp/*.log
+webapp/server.pid

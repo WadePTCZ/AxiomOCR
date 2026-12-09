@@ -1,0 +1,26 @@
+# 網頁（PaddleOCR ＋ 零 VLM 管線 ＋ 知識層）。Linux 容器；建置與執行見 output/部署說明.md 的「Docker」。
+#   PADDLE=cpu（預設）：paddlepaddle 3.3.1 CPU 版
+#   PADDLE=gpu：paddlepaddle-gpu 3.3.1（CUDA 12.9；Linux 版的 CUDA 函式庫由 pip 依賴安裝），執行時要 NVIDIA Container Toolkit
+# 模型不放進映像檔：執行時把部署包（output/）唯讀掛到 /models（model_paths.py 依 MODELS_DIR 找 E*/ 底下的模型）。
+# 這個映像檔沒有 torch：決策模型 E5 不提供；E6（OCRia-1）在另一個容器（Dockerfile.vlm），用 VLM_URL 連線。
+FROM python:3.12-slim
+ARG PADDLE=cpu
+ENV PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8 HOST=0.0.0.0 PORT=8000 OCR_DEVICE=auto MODELS_DIR=/models \
+    HF_HUB_OFFLINE=1 PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True FLAGS_use_mkldnn=0 KMP_DUPLICATE_LIB_OK=TRUE \
+    TEMPLATE_MEMORY=/data/template_memory.json
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 \
+    && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir uv==0.13.9
+COPY docker/requirements-web-common.txt /tmp/req.txt
+# paddle 本身連同依賴安裝（Linux 的 GPU 版靠 pip 的 nvidia-* 套件提供 CUDA / cuDNN）；其餘依開發機的鎖定版本、--no-deps
+RUN if [ "$PADDLE" = "gpu" ]; then \
+      uv pip install --system --no-cache paddlepaddle-gpu==3.3.1 \
+        --index-url https://www.paddlepaddle.org.cn/packages/stable/cu129/ --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match; \
+    else \
+      uv pip install --system --no-cache paddlepaddle==3.3.1; \
+    fi \
+    && uv pip install --system --no-cache --no-deps -r /tmp/req.txt
+WORKDIR /app
+COPY webapp /app/webapp
+RUN mkdir -p /data
+EXPOSE 8000
+CMD ["python", "webapp/app.py"]

@@ -1,0 +1,74 @@
+# 在部署包 output\ 資料夾執行（詳細步驟見 output\部署說明.md 的「Docker」）：
+#   CPU：docker compose -f docker/docker-compose.yml --profile cpu up -d --build
+#   GPU：docker compose -f docker/docker-compose.yml --profile gpu up -d --build
+#        （需要 NVIDIA 驅動；Windows 用 Docker Desktop ＋ WSL2，Linux 要裝 NVIDIA Container Toolkit）
+#   開瀏覽器 http://127.0.0.1:8000/demo ；關閉：docker compose -f docker/docker-compose.yml --profile cpu down（或 gpu）
+# 模型：部署包整個唯讀掛到 /models（不放進映像檔）。埠只綁 127.0.0.1（只有本機能連）；要給區網的人用，改成 "8000:8000" 並注意安全。
+name: ocr-experiment
+
+x-models: &models
+  - ..:/models:ro
+  - ocr-data:/data
+
+services:
+  web-cpu:
+    profiles: ["cpu"]
+    build: { context: .., dockerfile: docker/Dockerfile.web, args: { PADDLE: cpu } }
+    image: ocr-experiment-web:cpu
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: *models
+    environment:
+      OCR_DEVICE: cpu
+    restart: unless-stopped
+
+  web-gpu:
+    profiles: ["gpu"]
+    build: { context: .., dockerfile: docker/Dockerfile.web, args: { PADDLE: gpu } }
+    image: ocr-experiment-web:gpu
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: *models
+    environment:
+      OCR_DEVICE: auto
+      VLM_URL: http://vlm:8001
+      VLM_PRELOAD: "1"
+      # [Phase 17] E5 決策模型（decider 容器）。16 GB GPU 放不下決策模型 ＋ OCRia-1 → 兩個 worker 都 LAZY_LOAD，
+      # 網頁先載入決策模型（E5 預設勾選），要跑 E6 時請 decider /unload、vlm /load（反之亦然）
+      DECIDER_URL: http://decider:8002
+      DECIDER_PRELOAD: "1"
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    depends_on: [vlm, decider]
+    restart: unless-stopped
+
+  vlm:
+    profiles: ["gpu"]
+    build: { context: .., dockerfile: docker/Dockerfile.vlm }
+    image: ocr-experiment-vlm:gpu
+    volumes: ["..:/models:ro"]
+    environment:
+      LAZY_LOAD: "1"
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    restart: unless-stopped
+
+  decider:                                     # [Phase 17] 與 vlm 同一個映像檔（torch 環境），跑 decider_worker.py
+    profiles: ["gpu"]
+    image: ocr-experiment-vlm:gpu
+    pull_policy: never                         # 映像檔由 vlm 服務建置（不要去 registry 找）
+    command: ["python", "webapp/decider_worker.py", "8002"]
+    volumes: ["..:/models:ro"]
+    environment:
+      LAZY_LOAD: "1"
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    depends_on: [vlm]
+    restart: unless-stopped
+
+volumes:
+  ocr-data:

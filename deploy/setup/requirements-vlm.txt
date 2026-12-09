@@ -1,0 +1,6 @@
+# OCRia-1（E6）的加速套件：只裝在有 NVIDIA GPU 的機器（setup.ps1 / Dockerfile.vlm）；版本與開發機相同，--no-deps 安裝
+# Gated DeltaNet 的 Triton kernel（flash-linear-attention）；Windows 用 triton-windows，Linux 的 triton 隨 torch 安裝
+flash-linear-attention==0.6.0
+fla-core==0.6.0
+einops==0.8.2
+triton-windows==3.9.0.post30 ; sys_platform == "win32"

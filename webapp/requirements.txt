@@ -1,0 +1,20 @@
+# Python 3.12（Windows 上的 Python 3.14 沒有 paddlepaddle wheel）
+# torch 要另外裝 CUDA 版（RTX 50 系列需要 CUDA ≥ 12.8）：
+#   pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu130
+# 沒有 NVIDIA GPU：改用 CPU 版 torch（決策模型每次推論約 36 秒，可在網頁取消勾選 E5）
+paddlepaddle==3.3.1
+paddleocr==3.7.0
+paddlex==3.7.2
+transformers==5.23.0
+huggingface_hub==2.4.0
+accelerate==1.16.0
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pypdfium2==5.15.2
+rapidfuzz==3.14.6
+scikit-learn==1.9.1
+scipy==1.18.1
+numpy==2.3.5
+pillow==13.0.0
+# 不要另外安裝 opencv-python-headless：會和 paddlex 依賴的 opencv-contrib-python 寫進同一個 cv2 資料夾而壞掉

@@ -1,0 +1,270 @@
+"""[Phase 21b] AxiomOCR 的 Hugging Face 發佈：把部署包 output/E*/ 做成 7 個上傳資料夾（release_hf/<倉庫名>/，NTFS 硬連結、不佔空間），
+每個附一份模型卡 README.md（方法、內容、來源與授權、推論範例、輸出格式、GitHub 連結）。
+python -I deploy/make_hf_release.py <專案資料夾> [HF 帳號] [GitHub 倉庫網址]
+- 排除：checkpoint-*、runs/、__pycache__、原本的 README.md（換成模型卡；原文收在模型卡的「部署包說明」一節）。
+- E4 另外放 webapp_data/：網頁 webapp/data/ 需要、但不進 git 的檔案（排序器 .pkl、key 分類器、LiLT 店名模型；registry.sqlite 與
+  kie_ranker.pkl 已在 E4 資料夾裡，模型卡寫明要複製到哪裡）。
+- 輸出 phase21_results/release.json（簡報用）並印出 hf upload 指令。上傳由使用者 / 助手另外執行。"""
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+PROJ = Path(sys.argv[1]).resolve()
+HF_USER = sys.argv[2] if len(sys.argv) > 2 else "WadePTCZ"
+GH = sys.argv[3] if len(sys.argv) > 3 else "https://github.com/wadePTCZ/AxiomOCR"
+OUT, STAGE = PROJ / "output", PROJ / "release_hf"
+SKIP_DIR = {"__pycache__", "runs", "wandb"}
+
+PADDLE = [("PP-OCRv6_medium_det", "文字偵測", "PaddlePaddle/PP-OCRv6_medium_det", "Apache-2.0"),
+          ("PP-OCRv6_medium_rec", "文字辨識（CTC）", "PaddlePaddle/PP-OCRv6_medium_rec", "Apache-2.0")]
+REC2 = [("ch_RepSVTR_rec", "第二辨識模型（日期類欄位的額外候選）", "PaddlePaddle/ch_RepSVTR_rec", "Apache-2.0")]
+E4_DATA = ["addr_ranker.pkl", "kv_keys.pkl", "seller_ranker.pkl", "lilt_seller"]
+
+REPOS = [
+    dict(id="E1", folder="E1_fullpage_ocr", name="AxiomOCR-E1-fullpage-ocr", title="E1 整頁 OCR（純 PaddleOCR）",
+         en="Full-page OCR baseline of the AxiomOCR pipeline: PaddleOCR PP-OCRv6 detection + recognition, no layout, no constraints.",
+         what="整頁文字偵測 ＋ 辨識，每一行當一個文字欄位；核銷固定欄位（schema）直接從這些文字行抽。最快，也是所有方法的第一步。",
+         models=PADDLE, upto="E1", lic="apache-2.0",
+         result="合成台灣 PO 基準集（140 頁 / 3,340 欄位）：91.20%（以欄位框對應 E1 文字行）"),
+    dict(id="E1b", folder="E1b_roi_rec_once", name="AxiomOCR-E1b-roi-rec-once", title="E1b 每個欄位只辨識一次（最強的純 OCR 基準）",
+         en="Layout analysis + one recognition pass per field ROI (the strongest pure-OCR baseline), with a fitted selective gate.",
+         what="版面分析（格線 → 儲存格 → 欄位角色）後，每個欄位框在原圖上只辨識一次；選擇性閘門（logistic）決定自動接受或送人工。",
+         models=PADDLE, upto="E1b", lic="apache-2.0", params=["E1b_gate.json"],
+         result="合成台灣 PO 基準集：92.78%（α = 1% 時每頁送人工 10.07 欄）"),
+    dict(id="E2", folder="E2_tta_multitrack_vote", name="AxiomOCR-E2-tta-multitrack-vote", title="E2 多軌 OCR 投票（測試時增強）",
+         en="Test-time augmentation: 4 recognition tracks per field (tight ROI, red-stamp removal, contrast, second recognizer) + voting.",
+         what="每個欄位 4 條辨識軌（緊貼 ROI、紅章濾除、對比增強、第二辨識模型）→ 多數決；蓋章欄位的主要增益來源。",
+         models=PADDLE + REC2, upto="E4", lic="apache-2.0",
+         result="合成台灣 PO 基準集：95.03%（蓋章欄位 62.0% → 78.3%）"),
+    dict(id="E3", folder="E3_charset_ctc_nbest", name="AxiomOCR-E3-charset-ctc-nbest", title="E3 限定字元集 CTC ＋ N-best",
+         en="Charset-constrained CTC decoding with N-best candidates per field type (digits, dates, tax IDs, amounts).",
+         what="依欄位型別限定字元集（數字、日期、統編、金額）重新解碼 CTC，保留 N-best 候選給 E4 的約束求解。",
+         models=PADDLE + REC2, upto="E4", lic="apache-2.0",
+         result="合成台灣 PO 基準集：94.34%（手寫 92.4% → 94.2%；蓋章 78.3% → 72.0%，所以 E4 才決定用哪個候選）"),
+    dict(id="E4", folder="E4_constraint_solver", name="AxiomOCR-E4-constraint-solver", title="E4 領域約束求解 ＋ 領域知識層（零 VLM，預設）",
+         en="Zero-VLM default of AxiomOCR: constraint MAP over OCR candidates (Q×P=amount, sums, 5% tax, tax-ID checksum, dates), "
+            "knowledge layer (Taiwan business registry, street table, date grammar), key→value linking, slot rankers and a LiLT seller-line ranker.",
+         what="在 E2 / E3 的候選裡找同時滿足算術（數量 × 單價 = 金額、Σ = 小計、稅 5%、總計）、統編檢核碼、日期與大寫 = 總計的組合；"
+              "之後的領域知識層 K1–K9 用財政部營業登記、街道表、已知買受人、日期文法在候選中選擇或推導（不生成新字）；"
+              "通用 key → value 配對（kv_link，含 Phase 21 的 key 讀錯容錯與勾選框）、核銷固定欄位、國外單據的欄位角色排序器與 LiLT 店名行排序器。"
+              "**這是部署包的預設（零 VLM、零 LLM）。**",
+         models=PADDLE + REC2, upto="E4", lic="apache-2.0", params=["E4_gate.json", "solver_params.json", "kie_ranker.pkl", "knowledge/"],
+         extra=E4_DATA,
+         result="合成台灣 PO 基準集：99.31%；師大 10 張（182 欄，開發集）E4 ＋ 知識層 97.8%；FATURA 測試版型固定欄位 97.5%；**沒看過的台灣單據 40 張（Phase 21 預先登記的測試集）：核銷欄位 58.2%、key → value 配對 37.9%（開發集 79.2%）**，錯的主要是新格式的 key → value 配對（OCR 讀得到值 96%）—— 新格式的單據請先檢查配對結果"),
+    dict(id="E5", folder="E5_decider_h2o_lightning_4b", name="AxiomOCR-E5-decider-h2o-lightning-4b", title="E5 E4 ＋ 決策模型（H2O-Lightning-4B，只在候選中挑選）",
+         en="E4 + a 4B decision model (H2O-Lightning-4B) that only chooses among existing OCR candidates via option-letter probabilities, "
+            "applied after the knowledge layer (knowledge-first).",
+         what="E4 → 知識層 → 只剩歧義的欄位才問決策模型：把候選列成選項，取每個選項字母的機率（不生成新字）；有證據的值不問、有把握才換。"
+              "需要 NVIDIA GPU（約 9 GB）或很慢的 CPU 模式。**依賴 E4**（同一套 PaddleOCR 與知識層資料）。",
+         models=PADDLE + REC2 + [("H2O-Lightning-4B", "決策模型（4B，選擇題機率）", "h2oai/h2o-lightning-4b（base：Qwen/Qwen3.5-4B）", "Apache-2.0")],
+         upto="E5", lic="apache-2.0", params=["E5_gate.json"], depends=["E4"],
+         result="合成台灣 PO 基準集：99.70%（α = 1% 時每頁送人工 0.04 欄）；6 個資料集 3,137 份成對比較都不比 E4K 差"),
+    dict(id="E6", folder="E6_dual_reader_ocria1", name="AxiomOCR-E6-dual-reader-ocria1", title="E6 雙讀者融合（E4 / E5 ＋ OCRia-1）",
+         en="Dual-reader fusion: E4/E5 plus OCRia-1 (a 4B document VLM) as a second reader of the whole page; fusion rules decide per field.",
+         what="OCRia-1 讀整頁（Markdown），與 E4 / E5 的每個欄位比對：兩個讀者一致就接受，不一致時依融合規則（fusion_params.json）與約束決定；"
+              "整頁轉錄也用來補抓漏框的欄位。需要 NVIDIA GPU（約 10.5 GB）。**依賴 E4（與 E5）**。這是唯一用到 VLM 的方法。",
+         models=PADDLE + REC2 + [("OCRia-1", "第二讀者（4B 文件 VLM）", "llamaindex/OCRia-1（base：Qwen/Qwen3.5-4B）",
+                                  "OCRia-1 License（修改版 OpenRAIL-M）")],
+         upto="E6", lic="other", params=["fusion_params.json"], depends=["E4", "E5"],
+         result="師大 10 張（182 欄，開發集）：E6 96.7%，加知識層 98.4%（OCRia-1 單獨 82.4%）。"
+                "**已知問題**：OCRia-1 的整頁轉錄偶爾陷入重複（高鐵乘車證明：同一行 350 次），融合會把重複的每一行當成補抓的欄位"
+                "（欄位 478 個、E6 約 5 分鐘）；修法（重複截斷）還沒做。沒有 Triton 的 Windows 會改用不編譯的解碼（結果相同、慢約一倍）"),
+]
+
+
+def link_tree(src: Path, dst: Path):
+    for p in sorted(src.rglob("*")):
+        rel = p.relative_to(src)
+        if any(part in SKIP_DIR or part.startswith("checkpoint-") for part in rel.parts) or not p.is_file():
+            continue
+        if rel.as_posix() == "README.md":
+            continue
+        q = dst / rel
+        q.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(p, q)
+        except OSError:
+            shutil.copy2(p, q)
+
+
+def size(d: Path) -> int:
+    return sum(p.stat().st_size for p in d.rglob("*") if p.is_file())
+
+
+def human(n: int) -> str:
+    return f"{n / 2**30:.1f} GB" if n >= 2**30 else f"{n / 2**20:.0f} MB"
+
+
+def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
+    repo = f"{HF_USER}/{r['name']}"
+    base = [m[2].split("（")[0] for m in r["models"]]
+    if r["id"] in ("E5", "E6"):
+        base = [b for b in base if "/" in b]
+    y = ["---", f"license: {r['lic']}"]
+    blob = f"https://huggingface.co/{HF_USER}/{r['name']}/blob/main"      # Hugging Face 要求 license_link 是 https 網址
+    if r["lic"] == "other":
+        y += ["license_name: ocria-1-license", f"license_link: {blob}/OCRia-1/LICENSE"]
+    elif r.get("params") or r.get("extra"):     # 含本專案的參數（尚未選定授權）→ 不標成整個 Apache-2.0
+        y = ["---", "license: other", "license_name: axiomocr-mixed", f"license_link: {blob}/README.md"]
+    y += ["language:", "  - zh", "  - en", "library_name: paddleocr", "pipeline_tag: image-to-text",
+          "tags:", "  - ocr", "  - invoice", "  - receipt", "  - key-information-extraction", "  - taiwan", "  - axiomocr", "base_model:"]
+    y += [f"  - {b}" for b in base] + ["---", ""]
+    others = "\n".join(f"| {x['id']} | [{HF_USER}/{x['name']}](https://huggingface.co/{HF_USER}/{x['name']}) | {x['title']} |" for x in REPOS)
+    mrows = "\n".join(f"| `{m[0]}/` | {m[1]} | {m[2]} | {m[3]} |" for m in r["models"])
+    params = "".join(f"\n| `{p}` | 本專案的參數 / 資料 | AxiomOCR | 見「授權與出處」 |" for p in r.get("params", []))
+    extra = ""
+    if r.get("extra"):
+        extra = ("\n### `webapp_data/`（E4 專用：網頁 `webapp/data/` 需要、但不進 git 的檔案）\n\n"
+                 "| 檔案 | 內容 |\n|---|---|\n"
+                 "| `addr_ranker.pkl` | 地址行排序器（Phase 20，梯度提升樹，本專案訓練） |\n"
+                 "| `kv_keys.pkl` | key 分類器（Phase 20，規則詞庫找不到的 key，本專案訓練） |\n"
+                 "| `seller_ranker.pkl` | 店名行排序器（Phase 19，梯度提升樹，本專案訓練；LiLT 的備援） |\n"
+                 "| `lilt_seller/` | LiLT 店名行排序器（Phase 20；由 [nielsr/lilt-xlm-roberta-base](https://huggingface.co/nielsr/lilt-xlm-roberta-base)（MIT）"
+                 "在 WildReceipt train ＋ FATURA 訓練版型上微調，fp16） |\n\n"
+                 "放置：`knowledge/registry.sqlite`、`kie_ranker.pkl` 與 `webapp_data/*` 都複製到 GitHub 程式碼的 `webapp/data/`（見下方「安裝」）。\n")
+    dep = ""
+    if r.get("depends"):
+        dep = ("\n> **依賴**：" + "、".join(f"[{d}](https://huggingface.co/{HF_USER}/{next(x['name'] for x in REPOS if x['id'] == d)})" for d in r["depends"])
+               + "（E5 / E6 建立在 E4 的約束求解與知識層之上，請一起下載）。\n")
+    plan = {"E1": '{"upto": "E1"}', "E1b": '{"upto": "E1b"}'}.get(r["upto"], "None")
+    use_dec = "True" if r["upto"] in ("E5", "E6") else "False"
+    dl = [f"hf download {repo} --local-dir output/{r['folder']}"]
+    for d in r.get("depends", []):
+        x = next(x for x in REPOS if x["id"] == d)
+        dl.append(f"hf download {HF_USER}/{x['name']} --local-dir output/{x['folder']}")
+    if r["id"] == "E4" or "E4" in r.get("depends", []):
+        dl += ["copy output\\E4_constraint_solver\\knowledge\\registry.sqlite webapp\\data\\",
+               "copy output\\E4_constraint_solver\\kie_ranker.pkl webapp\\data\\",
+               "xcopy /E /I output\\E4_constraint_solver\\webapp_data webapp\\data"]
+    e6 = ""
+    if r["upto"] == "E6":
+        e6 = ("    if r_upk := res.get(\"upscale\"):           # 字太小時管線用放大的頁面 → E6 也用同一張\n"
+              "        img = upscale_image(img, r_upk)\n"
+              "    pipe.fuse_page(img, res, True, print)       # E6：OCRia-1 整頁 ＋ 融合（需要 GPU）\n")
+    elif r["upto"] == "E5":
+        e6 = ("    if r_upk := res.get(\"upscale\"):\n"
+              "        img = upscale_image(img, r_upk)\n"
+              "    pipe.decide_page(img, res, print)           # E5：知識層優先的決策模型（需要 GPU）\n")
+    pyfirst = "False" if r["upto"] in ("E5", "E6") else use_dec
+    lic_note = ""
+    if r["id"] == "E6":
+        lic_note = ("\n**OCRia-1 的使用限制（照錄上游授權 Attachment A 的重點；完整條款見 `OCRia-1/LICENSE`）**：使用、重製、修改或散布 OCRia-1 及其輸出，"
+                    "須遵守 Attachment A 的用途限制；其中包括：前一年營收超過 200 萬美元的組織（或其員工 / 關係人）除個人使用或研究用途外不得使用；"
+                    "不得用於與授權方競爭的服務（研究用途除外）。本倉庫重新散布 OCRia-1 的權重時一併附上原授權檔，"
+                    "下載者同樣受該授權約束。OCRia-1 由 LlamaIndex, Inc. 釋出（https://huggingface.co/llamaindex/OCRia-1），本專案未修改其權重。\n")
+    if r["id"] == "E5":
+        lic_note = ("\nH2O-Lightning-4B 由 H2O.ai 以 Apache-2.0 釋出（https://huggingface.co/h2oai/h2o-lightning-4b），本專案未修改其權重；"
+                    "原授權檔在 `H2O-Lightning-4B/LICENSE`。\n")
+    own = ("本專案自己擬合 / 訓練的參數（閘門 JSON、求解器參數、排序器 .pkl、LiLT 店名模型）由倉庫擁有者保留權利（尚未選定授權）；"
+           "第三方權重依各自的授權（上表）。`.pkl` 是 scikit-learn 的 pickle：只載入你信任的檔案。")
+    body = f"""# AxiomOCR — {r['title']}
+
+{r['en']}
+
+**AxiomOCR** 是零 VLM（E1–E5）為主的台灣單據 OCR 與欄位抽取管線：PaddleOCR → 版面分析 → 多軌 OCR → 限定字元集 CTC → 領域約束求解 → 領域知識層 →
+（可選）決策模型 / VLM 第二讀者。程式碼：**{GH}**（私人倉庫）。這個模型庫是其中的 **{r['id']}**：{r['what']}
+{dep}
+## 七個方法（每個都是一個模型庫，依需要選擇）
+
+| 方法 | 模型庫 | 說明 |
+|---|---|---|
+{others}
+
+E1 → E1b → E2 → E3 → E4 是逐步加上去的同一條管線（E2–E4 共用同一組 PaddleOCR 模型，成本相同）；E5 / E6 建立在 E4 之上。
+
+## 內容（{human(n_bytes)}，{len(files)} 個檔案）
+
+| 資料夾 / 檔案 | 用途 | 出處 | 授權 |
+|---|---|---|---|
+{mrows}{params}
+{extra}
+第三方權重都是官方釋出的版本，本專案**沒有**修改；每個模型資料夾裡的 `SHA256SUMS.txt` 可以檢查檔案是否完整。
+
+## 安裝與推論
+
+```bat
+git clone {GH}.git AxiomOCR
+cd AxiomOCR
+{chr(10).join(dl)}
+python -m pip install -r requirements.txt
+```
+
+網頁（預設 http://127.0.0.1:8000/demo，上傳圖片或 PDF，勾選要看的方法）：`python webapp/app.py`；模型會優先從 `output/E*/` 載入（`webapp/model_paths.py`）。
+
+Python：
+
+```python
+import sys; sys.path.insert(0, "webapp")
+from runner import Pipeline, load_document, upscale_image
+
+pipe = Pipeline()
+for img in load_document("invoice.jpg"):                     # 圖片或 PDF（每頁一張）
+    res, _ = pipe.process_page(img, {pyfirst}, print, plan={plan})   # {"E1 整頁 OCR" if r["upto"] == "E1" else ("到 E1b" if r["upto"] == "E1b" else "E1–E4 ＋ 知識層（零 VLM）")}
+{e6}    print({{f["key"]: f["values"]["{r['id']}"] for f in res["fields"]}})     # 每個欄位 {r['id']} 的值
+    print(res.get("schema", {{}}).get("slots"))                 # 核銷固定欄位（日期、總計、賣方、統編…）
+```
+
+## 輸出格式（E1–E6 相同）
+
+每一頁一個 JSON 物件：`width`、`height`、`fields[]`（每個欄位的 `values` / `canon` 都是 7 個鍵 `E1`、`E1b`、`E2`、`E3`、`E4`、`E5`、`E6`，沒跑的系統是 `null`；
+`flags` 約束檢查、`gate` 選擇性閘門）、`lines[]`（整頁 OCR 的行：`box`、`text`、`score`）、`cells[]`、`summary`（`timing`、`plan`）、
+`schema`（核銷固定欄位：`slots`、`items`、`checks`、`pairs`）、`schema_by`（依系統分開）；可選 `checkboxes`、`upscale`、`einvoice_qr`、`vlm_markdown`。
+同一份程式用網頁 API、Python 或部署包都得到同一種 JSON；詳見 GitHub 的 README。
+
+## 結果（摘要）
+
+{r['result']}。數字的資料集、評分方式與限制見 GitHub 倉庫的 `findings.md` 與簡報（開發集 / 測試集如實標示）。
+
+## 授權與出處
+
+{own}
+{lic_note}
+- PaddleOCR 模型：PaddlePaddle（Apache-2.0），https://huggingface.co/PaddlePaddle
+- 財政部「全國營業（稅籍）登記資料集」（E4 的 `registry.sqlite`）：政府資料開放授權條款－第 1 版
+
+## 部署包說明（原 README）
+
+{orig}
+"""
+    return "\n".join(y) + body
+
+
+def main():
+    STAGE.mkdir(exist_ok=True)
+    info = []
+    for r in REPOS:
+        src, dst = OUT / r["folder"], STAGE / r["name"]
+        if dst.exists():
+            shutil.rmtree(dst)
+        link_tree(src, dst)
+        for x in r.get("extra", []):
+            p = PROJ / "webapp" / "data" / x
+            if p.is_dir():
+                link_tree(p, dst / "webapp_data" / x)
+            else:
+                (dst / "webapp_data").mkdir(exist_ok=True)
+                os.link(p, dst / "webapp_data" / x)
+        orig = (src / "README.md").read_text(encoding="utf-8") if (src / "README.md").exists() else ""
+        orig = orig.replace("\n# ", "\n### ").replace("\n## ", "\n#### ")
+        if orig.startswith("# "):
+            orig = "### " + orig[2:]
+        files = [p for p in dst.rglob("*") if p.is_file()]
+        n = size(dst)
+        (dst / "README.md").write_text(card(r, n, files, orig), encoding="utf-8")
+        info.append({"id": r["id"], "name": f"{HF_USER}/{r['name']}", "url": f"https://huggingface.co/{HF_USER}/{r['name']}",
+                     "content": ", ".join(m[0] for m in r["models"]) + ("；" + ", ".join(r.get("params", [])) if r.get("params") else "")
+                     + ("；webapp_data（LiLT、排序器）" if r.get("extra") else ""),
+                     "size": human(n), "bytes": n,
+                     "license": {"apache-2.0": "Apache-2.0", "other": "OCRia-1 License"}[r["lic"]] + ("（＋ 本專案參數）" if r.get("params") else ""),
+                     "folder": str(dst)})
+        print(f"{r['name']}: {len(files) + 1} 檔、{human(n)}")
+    rel = {"github": GH, "hf_user": HF_USER, "repos": info}
+    (PROJ / "phase21_results" / "release.json").write_text(json.dumps(rel, ensure_ascii=False, indent=1), encoding="utf-8")
+    for x in info:
+        print(f'hf upload {x["name"]} "{x["folder"]}" . --private --exclude "checkpoint-*" --exclude "runs/*"')
+
+
+if __name__ == "__main__":
+    main()

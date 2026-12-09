@@ -1,0 +1,8 @@
+[
+ {"name": "po_047", "file": "po_047.png", "title": "一般頁 po_047", "note": "2 個章、1 列手寫；第 4 列數量被章蓋掉一位（論文中 E5 修正的例子）；有 GT 可對照"},
+ {"name": "po_131", "file": "po_131.png", "title": "壓力頁 po_131", "note": "多章、5 列手寫、重度退化；第 6 列手寫數量 151；有 GT 可對照"},
+ {"name": "po_105", "file": "po_105.png", "title": "壓力頁 po_105", "note": "數量 51 幾乎被方章蓋住；有 GT 可對照"},
+ {"name": "cell11", "file": "cell11_stamped_po.png", "title": "Cell 11 紅章 PO", "note": "Phase 4 的測試單據：總金額被章蓋住，當時偵測器完全沒框到"},
+ {"name": "cell5", "file": "cell5_invoice.png", "title": "Cell 5 合成發票", "note": "沒有表格線 → 文字行模式"},
+ {"name": "pdf", "file": "po_131_scan.pdf", "title": "PDF 範例", "note": "po_131 轉成 PDF，以 150 dpi 渲染"}
+]

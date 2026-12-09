@@ -1,0 +1,36 @@
+:root {
+  --bg: #F6F7F9; --surface: #FFFFFF; --canvas: #E9ECF1; --ink: #1A202C; --ink2: #4A5568; --muted: #718096;
+  --line: #E2E8F0; --line-strong: #CBD5E0; --navy: #1F2A44; --seal: #B91C1C; --seal-soft: #FDF1F1;
+  --c-header: #2B6CB0; --c-table: #2C7A7B; --c-totals: #B7791F; --c-text: #8A94A6; --c-stamp: #C53030;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161F; --surface: #171E2A; --canvas: #0C1017; --ink: #E6EAF0; --ink2: #B4BDCB; --muted: #8C96A6;
+    --line: #2A3342; --line-strong: #3A4556; --navy: #3B4F7A; --seal: #E05252; --seal-soft: #2A1A1D;
+    --c-header: #6CA6E8; --c-table: #4FB3B3; --c-totals: #E0A94A; --c-text: #8C96A6; --c-stamp: #F07B7B;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161F; --surface: #171E2A; --canvas: #0C1017; --ink: #E6EAF0; --ink2: #B4BDCB; --muted: #8C96A6;
+  --line: #2A3342; --line-strong: #3A4556; --navy: #3B4F7A; --seal: #E05252; --seal-soft: #2A1A1D;
+  --c-header: #6CA6E8; --c-table: #4FB3B3; --c-totals: #E0A94A; --c-text: #8C96A6; --c-stamp: #F07B7B;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+a { color: inherit; }
+header.top { display: flex; align-items: center; gap: 22px; padding: 10px 18px; background: var(--navy); color: #fff; flex-wrap: wrap; }
+header.top .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; text-decoration: none; }
+header.top .seal { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #B91C1C; color: #fff; font-size: 15px; }
+header.top nav { display: flex; gap: 4px; }
+header.top nav a { text-decoration: none; padding: 5px 12px; border-radius: 7px; color: rgba(255,255,255,.78); font-size: 14px; }
+header.top nav a:hover { color: #fff; background: rgba(255,255,255,.08); }
+header.top nav a.on { color: #fff; background: rgba(255,255,255,.14); }
+header.top .status { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: rgba(255,255,255,.82); flex-wrap: wrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-left: 10px; }
+.dot.ok { background: #48BB78; } .dot.wait { background: #ECC94B; }
+button { font: inherit; }
