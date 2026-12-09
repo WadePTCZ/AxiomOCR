@@ -1301,7 +1301,9 @@ GT：389 組配對（評分 356：去掉含 □ 與 > 40 字的值）、405 個�
   同一張影像不同計畫的欄位數不同是設計（E1 只有文字行、E6 的整頁轉錄會補抓漏掉的欄位），格式相同。
 **GitHub**：.gitignore（權重、資料集、output/、release_hf/、參考資料/、圖片 / PDF〔webapp/samples 的合成範例例外〕、實驗快取、密鑰）；
 候選檔案沒有 > 10 MB（最大的是合成範例 po_131.png 4.5 MB）；私人倉庫 wadePTCZ/AxiomOCR。
+第一個 commit eb64447（234 檔）已推送；gh api 確認遠端 main = 本地 HEAD、234 個檔、private。git 預設的 credential helper（Git Credential Manager）會跳出登入視窗而卡住 → 推送那一次用 `-c credential.helper=` 加 gh 的登入（不改全域設定）。
 **Hugging Face**：deploy/make_hf_release.py 把 output/E* 硬連結到 release_hf/<名稱>/、寫模型卡（YAML：授權、語言、base_model；內容表、安裝、推論範例、
 輸出格式、結果、授權與出處）→ hf upload … --private --exclude "checkpoint-*" --exclude "runs/*"。
 含本專案參數的模型庫（E1b、E4、E5）YAML 標 license: other（axiomocr-mixed），E6 標 OCRia-1 的授權；Hugging Face 要求 license_link 是 https 網址
 （第一次用相對路徑被拒）。PaddleOCR 的權重在 E1 之後的模型庫靠 Xet 去重，E2 / E3 各 12–18 秒。
+第二次上傳：E1b 6 s、E4 210 s、E5 3,166 s（Xet 的全域去重要下載索引分片，當時只有約 10 KB/s；實際只傳 160 MB）、E6 123 s。驗證（HfApi.model_info）：7 個模型庫都是 private；檔案清單與大小和 release_hf 完全相同（另有 .gitattributes）；沒有 checkpoint-* / runs/；E6 的模型卡有已知問題（整頁轉錄重複）。

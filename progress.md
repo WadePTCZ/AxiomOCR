@@ -545,3 +545,9 @@
   → make_hf_release.py 改成 https://huggingface.co/<repo>/blob/main/...，重新整理 release_hf → 重傳 E1b（6 s）、E4（210 s）、E5、E6（背景）。
   E6 模型卡加上已知問題（只重寫 README，不動其他檔案）。
 - [done] 134 簡報最後建置：249 頁、validate 通過；匯出 2、219–223、230、233、235、236 逐頁檢查（沒有溢出）。限制頁加 E6 重複、下一步加第 7 項。
+- [done] 138 GitHub：git add（234 檔、沒有 > 10 MB、密鑰 / email 掃描無）→ commit eb64447 → gh repo create wadePTCZ/AxiomOCR --private --source=. --remote=origin
+  → push（Git Credential Manager 跳登入視窗卡住 → 停掉，改用 `git -c credential.helper= -c credential.https://github.com.helper="!gh auth git-credential" push`，
+  只影響那一次）。gh api：遠端 main = eb64447、234 檔、private。README 改正：合成 PO 基準集是 Phase 1–5 筆記本產生的（筆記本不進版控）。
+- [done] 139 HF 第二次上傳完成：E1b 6 s、E4 210 s、E5 3,166 s（Xet 去重的索引分片下載很慢，約 10 KB/s；實際傳 160 MB）、E6 123 s。
+  驗證 7 個模型庫：private、檔案清單與大小和 release_hf 相同（＋ .gitattributes）、沒有 checkpoint-* / runs/、授權 YAML 正確；E6 模型卡有已知問題。
+- [done] 140 文件定稿（findings ⑦、research_notes ⑦、task_plan）→ 第二個 commit 推送 → 完成回報。

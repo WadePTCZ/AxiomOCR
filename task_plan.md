@@ -334,6 +334,6 @@
 135. [x] 環境檢查（dev Python 3.12.16、hf 2.6.0 = WadePTCZ、gh 2.106.1 = WadePTCZ（repo 權限）、git 2.56.1；GitHub / HF 上都還沒有 AxiomOCR）：dev 環境的 python / hf / gh / git；hf auth whoami、gh auth status、git 身分（不用使用者的 email）
 136. [x] 模型輸出一致性（check_output_format.py：3 張 × 3 計畫 9 / 9 通過；E6 的 Triton 備援；E6 整頁轉錄重複 → 記為已知問題）：E1–E6 的頁面結果格式相同（res JSON 欄位）→ 驗證；簡報加「模型輸出格式」頁；封面與文件改名 AxiomOCR
 137. [x] .gitignore（完成；webapp/samples 的合成範例例外）、git init -b main（完成）、大檔掃描（234 檔、沒有 > 10 MB；密鑰 / email 掃描無）←（權重、資料集、輸出、私人資料 參考資料/、測試圖、快取、密鑰）→ git init -b main → 大檔掃描（> 10 MB 不得進版控）
-138. [~] README.md（架構、安裝、訓練方式）＋ requirements.txt → commit → gh repo create wadePTCZ/AxiomOCR --private → push
-139. [~] HF（E1 / E1b / E2 / E3 / E4 完成；E5 / E6 上傳中；第一次 E1b / E4 / E5 / E6 因 license_link 不是 https 被拒 → 修正後重傳）：E1 / E1b / E2 / E3 / E4 / E5 / E6 各一個 private 模型庫（排除 checkpoint-*、runs/），缺 README 就寫 model card（來源、授權、推論範例、GitHub 連結）
-140. [ ] 完成回報：列出 GitHub 與 HF 網址
+138. [x] README.md（架構、安裝、訓練方式）＋ requirements.txt → commit → gh repo create wadePTCZ/AxiomOCR --private → push
+139. [x] HF（7 個都完成並驗證：private、檔案與大小相同；第一次 E1b / E4 / E5 / E6 因 license_link 不是 https 被拒 → 修正後重傳）：E1 / E1b / E2 / E3 / E4 / E5 / E6 各一個 private 模型庫（排除 checkpoint-*、runs/），缺 README 就寫 model card（來源、授權、推論範例、GitHub 連結）
+140. [x] 完成回報：列出 GitHub 與 HF 網址
