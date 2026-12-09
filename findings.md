@@ -1307,3 +1307,12 @@ GT：389 組配對（評分 356：去掉含 □ 與 > 40 字的值）、405 個�
 含本專案參數的模型庫（E1b、E4、E5）YAML 標 license: other（axiomocr-mixed），E6 標 OCRia-1 的授權；Hugging Face 要求 license_link 是 https 網址
 （第一次用相對路徑被拒）。PaddleOCR 的權重在 E1 之後的模型庫靠 Xet 去重，E2 / E3 各 12–18 秒。
 第二次上傳：E1b 6 s、E4 210 s、E5 3,166 s（Xet 的全域去重要下載索引分片，當時只有約 10 KB/s；實際只傳 160 MB）、E6 123 s。驗證（HfApi.model_info）：7 個模型庫都是 private；檔案清單與大小和 release_hf 完全相同（另有 .gitattributes）；沒有 checkpoint-* / runs/；E6 的模型卡有已知問題（整頁轉錄重複）。
+**改為公開（2026-12-10，使用者要求「github 和 huggingface 改為公開」）**：公開前再掃一次會被公開的內容（電話、email、身分證號、人名欄位）：
+- GitHub：兩個 commit 的作者 / committer email 是使用者的個人信箱；範例檔 `known_parties.example.json` 有水果店的兩支真實手機與市話
+  → 用 git plumbing 重建兩個 commit（作者改成 GitHub 的 noreply 地址、日期與訊息不變；範例電話改成假號碼 02-0000-0000；
+  findings / progress 裡的舊 SHA 改成新的）→ `git push --force-with-lease` → 新歷史 eb64447、7c2003f，舊 commit 不再被任何分支引用。
+  文件裡的其他內容：沒有身分證號與 email；「簽名」都是版面簽名；店名、統編、市話是單據上印的商家資訊（保留）。
+- Hugging Face：7 個模型庫的 134 個文字檔沒有電話、email、身分證號；模型卡拿掉「（私人倉庫）」（每張只改 1 行）。
+- OCRia-1 的授權允許再散布，條件是附原授權檔、告知 Attachment A 的用途限制、標明出處 → E6 模型庫都有。
+- `gh repo edit --visibility public`、`HfApi.update_repo_settings(private=False)`。驗證（不帶 token 的請求）：GitHub API 200、raw README 200、
+  範例檔沒有真實電話；HF 7 個 API 200、模型卡沒有「私人倉庫」、權重檔 HEAD 302（轉到 CDN）。README 與簡報的「私人」改成「公開」。

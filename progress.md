@@ -551,3 +551,7 @@
 - [done] 139 HF 第二次上傳完成：E1b 6 s、E4 210 s、E5 3,166 s（Xet 去重的索引分片下載很慢，約 10 KB/s；實際傳 160 MB）、E6 123 s。
   驗證 7 個模型庫：private、檔案清單與大小和 release_hf 相同（＋ .gitattributes）、沒有 checkpoint-* / runs/、授權 YAML 正確；E6 模型卡有已知問題。
 - [done] 140 文件定稿（findings ⑦、research_notes ⑦、task_plan）→ 第二個 commit 推送 → 完成回報。
+- [done] 141–144 改為公開（使用者要求）：公開前掃描 → commit 的作者 email 是個人信箱、範例檔有水果店的真實手機 → git plumbing 重建兩個 commit
+  （noreply 作者、假號碼 02-0000-0000、舊 SHA 改新）→ force-with-lease 推送（eb64447、7c2003f）；HF 文字檔沒有個資；OCRia-1 授權允許再散布（附授權檔 ＋ 用途限制）。
+  gh repo edit --visibility public；HfApi.update_repo_settings(private=False) × 7；7 張模型卡拿掉「私人倉庫」再上傳（各 2–3 s）；
+  README、簡報（213、222、223、233、235）的「私人」→「公開」，簡報重建 249 頁、validate 通過、5 頁看過。不帶 token：GitHub 200、HF 7 × 200、權重 302。

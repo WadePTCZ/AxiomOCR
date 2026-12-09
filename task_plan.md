@@ -337,3 +337,9 @@
 138. [x] README.md（架構、安裝、訓練方式）＋ requirements.txt → commit → gh repo create wadePTCZ/AxiomOCR --private → push
 139. [x] HF（7 個都完成並驗證：private、檔案與大小相同；第一次 E1b / E4 / E5 / E6 因 license_link 不是 https 被拒 → 修正後重傳）：E1 / E1b / E2 / E3 / E4 / E5 / E6 各一個 private 模型庫（排除 checkpoint-*、runs/），缺 README 就寫 model card（來源、授權、推論範例、GitHub 連結）
 140. [x] 完成回報：列出 GitHub 與 HF 網址
+
+## Phase 21c — 使用者要求（2026-12-10）：「github和huggingface改為公開」
+141. [x] 公開前掃描會被公開的內容：GitHub 234 檔（電話、email、身分證號、人名欄位）、commit 的作者 email、HF 7 個模型庫的文字檔、OCRia-1 的再散布條款
+142. [x] 改寫 GitHub 歷史（作者 → noreply、範例檔的真實電話 → 假號碼）→ force-with-lease 推送 → 驗證遠端只有 noreply
+143. [x] GitHub 與 HF 7 個模型庫改成公開；模型卡、README、簡報的「私人」改成「公開」→ 不帶 token 驗證
+144. [x] 文件（findings ⑦、progress、task_plan）→ commit（noreply）→ push → 回報

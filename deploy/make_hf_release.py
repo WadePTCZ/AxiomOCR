@@ -164,7 +164,7 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
 {r['en']}
 
 **AxiomOCR** 是零 VLM（E1–E5）為主的台灣單據 OCR 與欄位抽取管線：PaddleOCR → 版面分析 → 多軌 OCR → 限定字元集 CTC → 領域約束求解 → 領域知識層 →
-（可選）決策模型 / VLM 第二讀者。程式碼：**{GH}**（私人倉庫）。這個模型庫是其中的 **{r['id']}**：{r['what']}
+（可選）決策模型 / VLM 第二讀者。程式碼：**{GH}**。這個模型庫是其中的 **{r['id']}**：{r['what']}
 {dep}
 ## 七個方法（每個都是一個模型庫，依需要選擇）
 

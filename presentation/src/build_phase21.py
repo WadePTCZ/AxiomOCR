@@ -67,7 +67,7 @@ def part_p21(D, S):
               "② key 本身讀錯：CTC 候選的對數概似比", "③ 低解析度：受控實驗 → 字太小時自動放大", "④ 勾選框：方框 ＋ 勾 ＋ 選項（純幾何）",
               "⑤ 部署電腦的量測工具", "測試集結果、輸出格式、發佈、合計"],
              notes="Phase 21 回應使用者 2026-12-09 的要求：先更新簡報，再依 Phase 20 簡報的「下一步」1–5 項去做；12-10 又要求專案命名為 AxiomOCR、"
-                   "在簡報說明模型的輸出格式，並把程式碼發佈到 GitHub、E1–E6 的模型發佈到 Hugging Face（都是私人倉庫）。"
+                   "在簡報說明模型的輸出格式，並把程式碼發佈到 GitHub、E1–E6 的模型發佈到 Hugging Face（先私人，使用者確認後公開）。"
                    "這一節最重要的是第 1 項：台灣 15 張與師大 10 張都是開發集，所以從 Wikimedia Commons 依事先寫好的規則抽一批沒看過的台灣單據，"
                    "Phase 20 版與 Phase 21 版都先凍結，測試集各只跑一次。第 2–4 項（key 讀錯、低解析度、勾選框）只用開發集做；第 5 項是部署電腦的量測工具。"
                    "全部是零 VLM（E5 的決策模型與 E6 的 OCRia-1 都不用）。")
@@ -84,7 +84,7 @@ def part_p21(D, S):
         "① 沒看過的台灣單據當測試集　② key 本身讀錯",
         "③ 低解析度掃描　④ 勾選框　⑤ 16 GB 部署電腦的量測",
         "12-10：專案命名 {{AxiomOCR}}；簡報說明{{模型輸出格式}}；",
-        "程式碼 → GitHub（私人）、E1–E6 模型 → Hugging Face（私人）"], size=11)
+        "程式碼 → GitHub、E1–E6 模型 → Hugging Face（公開）"], size=11)
     _box(s, 0.55, 4.2, 5.3, 2.75, "資料的角色（如實標示）", [
         "{{測試}}：Commons 台灣單據 40 張（Phase 21 新增，兩版各跑一次）",
         "{{測試（回歸）}}：FATURA 10 個測試版型（只做回歸，不調參）",
@@ -449,10 +449,10 @@ def part_p21(D, S):
     _box(s, 7.2, 3.95, 5.55, 3.0, "一致性檢查（check_output_format.py，網頁 API）", body, size=10.5, fill=PALE_BLUE)
 
     # ---------------------------------------------------------------- 9 發佈
-    s = S("AxiomOCR 的發佈：GitHub 程式碼、Hugging Face 模型（私人）", "22", tag="原創",
-          notes="程式碼放 GitHub 私人倉庫；.gitignore 先寫好：模型權重（safetensors、pdiparams、onnx、pkl…）、資料集、部署包 output\\、"
+    s = S("AxiomOCR 的發佈：GitHub 程式碼、Hugging Face 模型（公開）", "22", tag="原創",
+          notes="程式碼放 GitHub（先私人，使用者確認後公開；公開前把 commit 的作者 email 改成 GitHub noreply、範例檔的真實電話改成假號碼）；.gitignore 先寫好：模型權重（safetensors、pdiparams、onnx、pkl…）、資料集、部署包 output\\、"
                 "使用者的私人單據（參考資料\\、測試集的圖與 GT）、實驗快取（含私人單據的 OCR 文字）、密鑰都不進版控，提交前另外掃描 > 10 MB 的檔案。"
-                "模型放 Hugging Face：E1 到 E6 各一個私人模型庫，內容是部署包 output\\ 對應資料夾的最終權重與設定（排除 checkpoint-*、runs\\），"
+                "模型放 Hugging Face：E1 到 E6 各一個模型庫（公開），內容是部署包 output\\ 對應資料夾的最終權重與設定（排除 checkpoint-*、runs\\），"
                 "每個都附模型卡：方法簡介、用到的模型與來源、授權（PaddleOCR Apache-2.0、H2O-Lightning-4B Apache-2.0、OCRia-1 是修改版 OpenRAIL-M，"
                 "年營收超過 200 萬美元的組織商用要另外授權）、推論範例與 GitHub 連結。E5 依賴 E4 的知識層，E6 依賴 E4 / E5。")
     rows = [["倉庫", "內容", "大小", "授權（上游）"]]
@@ -480,7 +480,7 @@ def part_p21(D, S):
             ["③", "字高 < 14 px 整頁放大 2 倍", "降解析度格點 ＋ 原生回歸", "開發集低解析度 +2 到 +6 點；原生中性；觸發頁慢 40–60%", "{{預設開}}（UPSCALE）"],
             ["④", "勾選框：方框 ＋ 勾 ＋ 選項型 key", "台灣 15 張 ＋ 1,152 頁誤報盤點", "+3 / −0；17 個假勾全被擋；回歸逐項相同", "{{採用}}（CHECKBOX）"],
             ["⑤", "measure.bat（LiLT 開 / 關、--cpus）", "開發機參考值", "部署電腦的數字要帶回來", "放進部署包"],
-            ["—", "AxiomOCR：輸出格式、GitHub、Hugging Face", "check_output_format.py", "E1–E6 同一種頁面 JSON", "發佈（私人）"]]
+            ["—", "AxiomOCR：輸出格式、GitHub、Hugging Face", "check_output_format.py", "E1–E6 同一種頁面 JSON", "發佈（公開）"]]
     table(s, rows, 0.55, 1.3, 12.2, col_w=[0.45, 3.6, 2.4, 4.0, 1.75], size=10.5, row_h=0.6, align=["c", "l", "l", "l", "c"], hl_rows=(1,))
     text(s, 0.55, 5.75, 12.2, 1.2, bullets([
         "全部零 VLM（E5 的決策模型、E6 的 OCRia-1 都不用）；② ③ ④ 都有開關，關掉時與 Phase 20 版逐項相同",
@@ -575,8 +575,8 @@ def conclusions_p21(D, S):
         {"t": "key 讀錯：辨識模型自己的 CTC 機率（LLR ≥ −ln 10），字形相似度分不出來；低解析度：只在字高 < 14 px 時放大；"
               "勾選框：偵測的誤報很多（有勾 18 個只有 1 個真的），只接選項型 key 就把誤報的代價降到 0。", "size": 12.5, "space": 9},
         {"t": "13. AxiomOCR：同一種輸出格式、程式碼與模型分開發佈", "size": 15, "bold": True, "color": NAVY, "space": 2},
-        {"t": "E1–E6 寫進同一種頁面 JSON（values / canon 的 7 個鍵）；程式碼在 GitHub（私人，不含權重、資料集與私人單據），"
-              "E1–E6 的權重與設定在 Hugging Face 的 7 個私人模型庫（附模型卡：來源、授權、推論範例）。", "size": 12.5},
+        {"t": "E1–E6 寫進同一種頁面 JSON（values / canon 的 7 個鍵）；程式碼在 GitHub（公開，不含權重、資料集與私人單據），"
+              "E1–E6 的權重與設定在 Hugging Face 的 7 個公開模型庫（附模型卡：來源、授權、推論範例）。", "size": 12.5},
     ], line=1.05)
     x = _tc().get("pair")
     stats = [((f"{x['ok_p20'] / x['n'] * 100:.1f} → {x['ok_p21'] / x['n'] * 100:.1f}%" if x else "評分中"),
@@ -610,7 +610,7 @@ def limits_p21(D, S):
             ("部署與發佈", ["⑤ 只有開發機的參考值；16 GB 部署電腦要量完帶回來",
                           "E6 在沒有 Triton 的 Windows 上改用不編譯的解碼（結果相同、較慢）",
                           "E6：OCRia-1 的整頁轉錄偶爾陷入重複（高鐵證明同一行 350 次）→ 融合把每行當成補抓的欄位（待修）",
-                          "Hugging Face 模型庫是私人的；OCRia-1 的授權限制大組織商用",
+                          "模型庫已公開：OCRia-1 的授權限制大組織商用（E6 附原授權檔）",
                           "本專案的參數（閘門、排序器、LiLT 店名）還沒選定授權"])]):
         x = 0.55 + i * 4.12
         rect(s, x, 1.4, 3.92, 5.4, fill=LIGHT, radius=0.05)

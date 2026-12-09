@@ -7,8 +7,8 @@ PaddleOCR 讀字之後，不靠大型視覺語言模型生成文字，而是用�
 *Zero-VLM OCR and key-information extraction for Taiwan invoices, receipts and tickets: PaddleOCR + multi-track OCR + charset-constrained CTC +
 constraint solving + a domain-knowledge layer; an optional 4B decision model (E5) and a VLM second reader (E6).*
 
-- 程式碼：本倉庫（私人）
-- 模型：Hugging Face 上 7 個私人模型庫（E1、E1b、E2、E3、E4、E5、E6），見下方「模型」
+- 程式碼：本倉庫（公開）
+- 模型：Hugging Face 上 7 個公開模型庫（E1、E1b、E2、E3、E4、E5、E6），見下方「模型」
 - 實驗紀錄：[`findings.md`](findings.md)（每個實驗的方法、數字、統計檢定）、[`research_notes.md`](research_notes.md)、[`progress.md`](progress.md)、
   [`task_plan.md`](task_plan.md)；簡報由 [`presentation/src/build_deck.py`](presentation/src/build_deck.py) 產生（Phase 1–21）
 
@@ -57,7 +57,7 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 
 ## 模型
 
-每個方法一個 Hugging Face 模型庫（私人），依需要選擇；每個模型庫的 README（模型卡）有內容、出處、授權與推論範例。
+每個方法一個 Hugging Face 模型庫（公開），依需要選擇；每個模型庫的 README（模型卡）有內容、出處、授權與推論範例。
 E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 之上，所以也要 E4。
 
 | 方法 | 模型庫 | 大小 | 內容 |
@@ -90,7 +90,7 @@ python -m pip install -r requirements.txt
 rem torch（LiLT、E5、E6 需要）：見 requirements.txt 開頭的說明
 ```
 
-模型與資料（Hugging Face 私人模型庫，需要 `hf auth login`）：
+模型與資料（Hugging Face 公開模型庫，不需要登入）：
 
 ```bat
 rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器
