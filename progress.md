@@ -555,3 +555,7 @@
   （noreply 作者、假號碼 02-0000-0000、舊 SHA 改新）→ force-with-lease 推送（eb64447、7c2003f）；HF 文字檔沒有個資；OCRia-1 授權允許再散布（附授權檔 ＋ 用途限制）。
   gh repo edit --visibility public；HfApi.update_repo_settings(private=False) × 7；7 張模型卡拿掉「私人倉庫」再上傳（各 2–3 s）；
   README、簡報（213、222、223、233、235）的「私人」→「公開」，簡報重建 249 頁、validate 通過、5 頁看過。不帶 token：GitHub 200、HF 7 × 200、權重 302。
+- [done] 145 email 洩漏檢查（使用者要求，2026-12-12）：GitHub 目前的歷史（eb64447、7c2003f、7930057）、分支 / tag / PR / release 都只有 noreply；
+  **但改寫前的兩個舊 commit（b7c7c2d、31bc162）GitHub 仍用 SHA 對外提供（匿名 HTTP 200，內含個人 email）** → 立即把倉庫改回私人（匿名 404）。
+  HF 7 個模型庫：commit 的 email 只有 HF noreply 與 system@huggingface.co；所有版本的文字檔都沒有該 email（含陽性對照）→ 維持公開。
+  本倉庫的 git 身分改成 noreply（--local）。要徹底清掉 GitHub 上的舊物件：刪除倉庫後用乾淨的歷史重建（gh 缺 delete_repo 權限，需使用者授權），或請 GitHub Support 清除。
