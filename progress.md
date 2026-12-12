@@ -559,3 +559,6 @@
   **但改寫前的兩個舊 commit（b7c7c2d、31bc162）GitHub 仍用 SHA 對外提供（匿名 HTTP 200，內含個人 email）** → 立即把倉庫改回私人（匿名 404）。
   HF 7 個模型庫：commit 的 email 只有 HF noreply 與 system@huggingface.co；所有版本的文字檔都沒有該 email（含陽性對照）→ 維持公開。
   本倉庫的 git 身分改成 noreply（--local）。要徹底清掉 GitHub 上的舊物件：刪除倉庫後用乾淨的歷史重建（gh 缺 delete_repo 權限，需使用者授權），或請 GitHub Support 清除。
+- [done] 146 GitHub 重建（使用者授權 delete_repo 後，2026-12-12）：gh repo delete → gh repo create WadePTCZ/AxiomOCR --public（同名、同描述）→ 推送乾淨的本機歷史
+  （eb64447 → 7c2003f → 7930057 → f2b50d7，作者 / committer 全是 noreply，234 檔）。驗證：匿名存取倉庫 200；舊 commit b7c7c2d、31bc162 API 422、網頁 404（完整與短 SHA）；
+  新的 4 個 commit 的 .patch 都沒有個人 email。
