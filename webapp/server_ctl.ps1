@@ -88,9 +88,9 @@ function Show-Status($h) {
 function Start-Server {
     $h = Get-Health
     if ($h) {
-        Write-Host "伺服器已經在執行：$Url/demo" -ForegroundColor Green
+        Write-Host "伺服器已經在執行：$Url/" -ForegroundColor Green
         Show-Status $h
-        if (-not $NoBrowser) { Start-Process "$Url/demo" }
+        if (-not $NoBrowser) { Start-Process "$Url/" }
         return 0
     }
     $owner = Get-PortOwnerId
@@ -146,7 +146,7 @@ function Start-Server {
         Start-Sleep -Seconds 2
     }
     Write-Host ""
-    Write-Host "伺服器已啟動：$Url/demo （互動報告：$Url/）" -ForegroundColor Green
+    Write-Host "伺服器已啟動：$Url/ （上傳辨識）" -ForegroundColor Green
     # [Phase 16] 等 PaddleOCR 載入完（最多 2 分鐘），印出自動判斷的裝置
     $h = Get-Health; $t1 = Get-Date
     # [Phase 17] 載入 PaddleOCR 時 health 偶爾超過 3 秒沒回應 → 沒拿到也繼續等（原本拿不到就直接印出空白狀態）
@@ -156,7 +156,7 @@ function Start-Server {
     Show-Status $h
     Write-Host "  模型在背景載入，網頁右上角的燈號變綠就可以上傳。"
     Write-Host "  伺服器在背景執行；要關閉請執行 stop.bat。紀錄：webapp\server.log、webapp\server.err.log"
-    if (-not $NoBrowser) { Start-Process "$Url/demo" }
+    if (-not $NoBrowser) { Start-Process "$Url/" }
     return 0
 }
 
@@ -213,7 +213,7 @@ switch ($Action) {
     'stop' { exit (Stop-Server) }
     'status' {
         $h = Get-Health
-        if ($h) { Write-Host "伺服器執行中：$Url/demo" -ForegroundColor Green; Show-Status $h; exit 0 }
+        if ($h) { Write-Host "伺服器執行中：$Url/" -ForegroundColor Green; Show-Status $h; exit 0 }
         Write-Host "伺服器沒有在執行。"; exit 1
     }
 }

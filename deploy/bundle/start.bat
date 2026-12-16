@@ -2,7 +2,7 @@
 rem ======================================================================
 rem  OCR web server - start  (pure cmd)
 rem  usage:  start.bat [local] [cpu] [npu] [igpu] [nobrowser] [port N]
-rem    (default)  other PCs on the same LAN can connect (http://<this-PC-IP>:8000/demo)
+rem    (default)  other PCs on the same LAN can connect (http://<this-PC-IP>:8000/)
 rem    local      only this PC can connect
 rem    cpu        PaddleOCR on the CPU (OpenVINO) even if there is an NVIDIA GPU
 rem    npu        text recognition on the Intel NPU (OpenVINO; implies cpu)
@@ -56,7 +56,7 @@ rem ---- already running?
 "%PYCPU%" -I "%WEB%\ctl.py" running --port %PORT% >nul 2>&1
 if not errorlevel 1 (
     "%PYCPU%" -I "%WEB%\ctl.py" status --port %PORT%
-    if defined BROWSER start "" "http://127.0.0.1:%PORT%/demo"
+    if defined BROWSER start "" "http://127.0.0.1:%PORT%/"
     goto ok
 )
 netstat -ano | find "LISTENING" | find ":%PORT% " >nul

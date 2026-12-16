@@ -29,6 +29,8 @@ def _load() -> Dict[str, str]:
 
 
 S2T: Dict[str, str] = _load()
+# [Phase 22] OpenCC 的一對多取第一個不一定對：签 →「籤 簽」→ 單據上的「簽名 / 簽章 / 簽署 / 簽收」被轉成「籤」（環境檢驗報告）
+S2T.update({"签": "簽"})
 _TABLE = str.maketrans(S2T)
 
 

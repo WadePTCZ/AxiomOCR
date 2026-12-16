@@ -1073,7 +1073,8 @@ def extract_schema(res: Dict[str, Any], s: str) -> Dict[str, Any]:
         slots["doc_copy"] = find_copy(cands, doc_type)
     if foreign:                                          # [Phase 15] 學到的欄位角色排序器（kie_ranker.py；非生成式）
         _apply_ranker(res, cands, slots, want)
-    kvp = kv_pairs(res)                                  # [Phase 19] 通用 key → value 配對 → 補 / 換固定欄位（KV_MODE）
+    kvp = kv_pairs(res, learned=(category == "其他"))    # [Phase 19] 通用 key → value 配對 → 補 / 換固定欄位（KV_MODE）
+    #   [Phase 22] 學習的連結器只用在「其他」（表單、報告）：它是用表單（XFUND）訓練的；開發集的發票 / 收據 / 車票上它多出很多錯配對
     if os.environ.get("CHECKBOX", "1") == "1":
         _tax_type_pair(kvp, slots.get("tax_type"))
     # 「台灣單據」：統一發票 / 收據 / 採購單，但大陸的增值税发票不算（格式不同，台灣的規則對它無效）
@@ -1092,6 +1093,10 @@ def extract_schema(res: Dict[str, Any], s: str) -> Dict[str, Any]:
         anc = _anchor_items(res)
         if len(anc) > len(items):
             items = anc
+    if category == "其他" and not foreign:                # [Phase 22] 不是交易單據（檢驗報告、表單）而且沒有品名 / 數量 / 單價 / 金額的表頭
+        page_txt = " ".join(c["text"] for c in cands)     # → 只留 數量 × 單價 = 金額 驗證過的列（環境檢驗報告的備註「林○綉(GNI-09)」被當成金額 9 的品項）
+        if not re.search(r"品\s*名|項\s*目\s*名\s*稱|數\s*量|單\s*價|金\s*額|qty|price|amount", page_txt, re.I):
+            items = [it for it in items if it.get("row_ok")]
     tmpl = _apply_template_memory(res, cands, slots, want)   # [Phase 15] 版型記憶（使用者確認過的同版型單據）
     _apply_vendor_master(cands, slots, want)            # [Phase 15] 供應商主檔（店章沒有統編、名稱讀不清楚時）
     if "currency" in want:
@@ -1451,7 +1456,7 @@ _KV_SLOT = {"total": "total", "subtotal": "subtotal", "tax": "tax", "date": "dat
 _KV_CONF = {"inline": 0.9, "right": 0.85, "column": 0.8, "below": 0.7, "checkbox": 0.85}
 
 
-def kv_pairs(res) -> List[Dict[str, Any]]:
+def kv_pairs(res, learned: bool = False) -> List[Dict[str, Any]]:
     """整頁 OCR 行（E1，含 key 的原文）→ 通用的 key → value 配對。失敗時回傳空清單（不影響其他欄位）。"""
     try:
         from kv_link import pairs
@@ -1460,6 +1465,12 @@ def kv_pairs(res) -> List[Dict[str, Any]]:
         out = pairs(lines, res.get("width"), res.get("height"))
     except Exception:                                    # noqa: BLE001
         return []
+    if learned:                                          # [Phase 22] 學習的連結器（XFUND-zh train）：規則沒用到的 key / 值才補（KV_LEARNED=0 關閉）
+        try:
+            from kv_learned import learned_pairs
+            out += learned_pairs(lines, out)
+        except Exception:                                # noqa: BLE001
+            pass
     if res.get("checkboxes") and os.environ.get("CHECKBOX", "1") == "1":   # [Phase 21] 勾選框：群組標籤的 key → 有勾的選項
         try:
             from checkbox import assign

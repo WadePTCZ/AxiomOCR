@@ -99,6 +99,7 @@ KEYS: List[Tuple[str, str]] = [
                r"|銷\s*售\s*方|销\s*售\s*方|賣\s*方|供\s*應\s*商|供\s*应\s*商|廠\s*商"),
     ("name", r"(?:營\s*利\s*事\s*業|公\s*司|店\s*家|商\s*店|單\s*位)?\s*名\s*稱|名\s*称|" + _B + r"name" + _E),   # [Phase 20]「營利事業名稱」整個是 key
     ("address", _B + r"(?:address|addr|alamat)" + _E + r"|地\s*址"),
+    ("fax", r"傳\s*真|传\s*真|" + _B + r"fax" + _E),                       # [Phase 22] 傳真不是電話（環境檢驗報告）
     ("phone", _B + r"(?:tel|telephone|phone|ph|fax|mobile|hp|contact)" + _E + r"|電\s*話|电\s*话|手\s*機(?!\s*(?:電\s*子|票|條\s*碼|載\s*具))"),   # 「手機電子票證」是值
     # 黏字也要認：SALESTAX、TOTALTAX → 稅；SUBTOTALE、SUBTTL、NETSALES → 小計；ORDERTOTAL、AMTDUE → 總計（字尾是哪個詞就是哪一類）
     ("subtotal", r"sub\s*-?\s*(?:total[e]?|ttl|tot)|(?:item|food|merch(?:andise)?|mdse)\s*(?:total|st)|net\s*(?:sales|amount|total)|"
@@ -123,7 +124,7 @@ KEYS: List[Tuple[str, str]] = [
 ]
 _KRX = [(slot, re.compile(rx, re.I)) for slot, rx in KEYS]
 TYPE = {"doc_no": "code", "date": "date", "due_date": "date", "delivery_date": "date", "time": "time", "buyer": "text",
-        "seller": "text", "name": "text", "tax_id": "taxid", "buyer_tax_id": "taxid", "address": "text", "phone": "phone",
+        "seller": "text", "name": "text", "tax_id": "taxid", "buyer_tax_id": "taxid", "address": "text", "phone": "phone", "fax": "phone",
         "bank": "any", "subtotal": "amount", "tax": "amount", "total": "amount", "payment": "amount", "discount": "amount",
         "tips": "amount", "service": "amount", "rounding": "amount", "count": "qty",
         "from": "text", "to": "text", "vehicle_no": "any", "seat": "any", "fare": "amount", "ticket_type": "any", "end_time": "time",
@@ -268,6 +269,17 @@ def merge_spaced(lines: List[Dict[str, Any]], h: float) -> List[Dict[str, Any]]:
     [Phase 21] 兩個單字框中間沒有別的框時距離放寬到 14 行高（「總　　　　計」）；合起來不是 key 時，
     用兩個框的辨識候選（alts）驗證是不是讀錯的 key（key_fuzzy：「全｜額」→「金額」）。"""
     out = [dict(ln) for ln in lines if ln.get("box") and (ln.get("text") or "").strip()]
+    split = []                                   # [Phase 22] 直排的多字框（「電 話」「傳 真」上下兩列的第一個字被連成一個直排框「電傳」）
+    for ln in out:                               # → 每個字一個框（上到下），之後與右邊同一列的框合併成「電話：…」「傳真：…」
+        x0, y0, x1, y1 = ln["box"]
+        t = norm(ln["text"]).replace(" ", "")
+        if 2 <= len(t) <= 4 and re.fullmatch(r"[一-鿿]+", t) and (y1 - y0) >= 1.6 * h and (x1 - x0) <= 1.3 * h \
+                and abs((y1 - y0) / len(t) - h) <= 0.45 * h:
+            step = (y1 - y0) / len(t)
+            split += [{"text": c, "box": [x0, round(y0 + i * step), x1, round(y0 + (i + 1) * step)], "split_from": t} for i, c in enumerate(t)]
+        else:
+            split.append(ln)
+    out = split
     changed = True
     while changed:
         changed = False
@@ -288,7 +300,9 @@ def merge_spaced(lines: List[Dict[str, Any]], h: float) -> List[Dict[str, Any]]:
             tb = norm(b["text"]).replace(" ", "")
             joined = ta + tb
             fixed = None
-            ok = len(tb) <= 8 and any(m.start() == 0 and m.end() >= len(ta) + 1 for _, rx in _KRX for m in [rx.match(joined)] if m)
+            # [Phase 22] 右邊的框是「標籤的後半 ＋ 冒號 ＋ 值」（「話：(03)5545022~7」）也可以併：值在同一行，之後 segment 會切開
+            head = re.match(r"[一-鿿]{1,3}\s*[:：]", tb)
+            ok = (len(tb) <= 8 or bool(head)) and any(m.start() == 0 and m.end() >= len(ta) + 1 for _, rx in _KRX for m in [rx.match(joined)] if m)
             if not ok and len(tb) <= 2 and a.get("alts") and b.get("alts"):
                 fixed = key_fuzzy.fix(joined, a["alts"][:len(ta)] + b["alts"][:len(tb)])
                 ok = fixed is not None
@@ -347,6 +361,10 @@ def segment(lines: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dic
         if not spans:
             vals += _split_value(t, box, li, 0, len(t))
             continue
+        if spans and spans[0][0] > 0 and re.fullmatch(r"[一-鿿]{1,6}", t[:spans[0][0]].strip()) \
+                and re.match(r"\s*[:：]", t[spans[0][1]:]) and spans[0][2] not in LEFT_SLOTS:
+            s0, e0, sl0 = spans[0]                                   # [Phase 22]「受驗單位：…」：key = 印出來的整個標籤（不是詞庫的「單位」）
+            spans[0] = (0, e0, "other" if sl0 in COLUMN_SLOTS or sl0 in ("col_spec",) else sl0)
         if spans[0][0] > 0:                                          # key 前面的文字（例如店名後接「TEL」）→ 值
             pre = t[:spans[0][0]].strip(" :：-|")
             if pre:

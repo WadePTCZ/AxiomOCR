@@ -14,6 +14,59 @@ import numpy as np
 
 CONTENT = re.compile(r"[0-9A-Za-z㐀-鿿]")
 SKIP = re.compile(r"^(```|markdown|\s*<\/?[a-z_]+>?\s*|\*\*)$")
+# [Phase 22 下一步 #7] 整頁轉錄的退化重複（greedy 解碼：同一行 / 同一組行一直重複到長度上限；高鐵證明同一行 350 次）：
+# 生成中尾端同一組（1–3 行）連續重複 ≥ 8 次就停；生成完連續重複 ≥ VLM_REPEAT_MIN（預設 4）次的只留一組。VLM_REPEAT_MIN=0 關閉。
+REPEAT_MIN = int(os.environ.get("VLM_REPEAT_MIN", "4"))
+REPEAT_STOP = 8
+
+
+def _runs(lines: List[str], i: int) -> Tuple[int, int]:
+    """lines[i:] 開頭的最長重複：回傳（次數 n, 一組的行數 k），k ∈ {1, 2, 3}；空白行組成的不算。"""
+    best = (1, 1)
+    for k in (1, 2, 3):
+        blk = lines[i:i + k]
+        if len(blk) < k or not any(x.strip() for x in blk):
+            continue
+        n = 1
+        while lines[i + n * k:i + (n + 1) * k] == blk:
+            n += 1
+        if n * k > best[0] * best[1] and n > 1:
+            best = (n, k)
+    return best
+
+
+def collapse_repeats(text: str, min_rep: int = REPEAT_MIN) -> Tuple[str, int]:
+    """連續重複 ≥ min_rep 次的一組行只留第一組。回傳（文字, 刪掉的行數）。"""
+    if min_rep <= 0 or not text:
+        return text, 0
+    lines, out, i, removed = text.split("\n"), [], 0, 0
+    while i < len(lines):
+        n, k = _runs(lines, i)
+        if n >= min_rep:
+            out += lines[i:i + k]
+            removed += (n - 1) * k
+            i += n * k
+        else:
+            out.append(lines[i])
+            i += 1
+    return "\n".join(out), removed
+
+
+def tail_repeats(text: str) -> int:
+    """尾端最長的連續重複次數（1–3 行一組；最後一行可能還沒寫完 → 不算）。"""
+    lines = text.split("\n")[:-1]
+    best = 1
+    for k in (1, 2, 3):
+        if len(lines) < 2 * k:
+            continue
+        blk = lines[-k:]
+        if not any(x.strip() for x in blk):
+            continue
+        n, j = 1, len(lines) - k
+        while j - k >= 0 and lines[j - k:j] == blk:
+            n, j = n + 1, j - k
+        best = max(best, n)
+    return best
 
 
 class VLMReader:
@@ -82,6 +135,18 @@ class VLMReader:
             n_in = int(inputs["input_ids"].shape[1])
             max_new_tokens = max(16, min(max_new_tokens, self.MAX_CACHE - n_in - 8))
             kw = {"cache_implementation": "static", "max_cache_len": self.MAX_CACHE}
+        if len(images) == 1 and max_new_tokens > 256 and REPEAT_MIN > 0:   # 整頁轉錄：尾端退化重複就停（每 48 個 token 檢查一次）
+            from transformers import StoppingCriteria, StoppingCriteriaList
+            tok, n0 = self.processor.tokenizer, int(inputs["input_ids"].shape[1])
+
+            class _RepeatStop(StoppingCriteria):
+                t = 0
+
+                def __call__(self, input_ids, scores, **kwargs):
+                    self.t += 1
+                    stop = self.t % 48 == 0 and tail_repeats(tok.decode(input_ids[0, n0:][-1200:], skip_special_tokens=True)) >= REPEAT_STOP
+                    return torch.full((input_ids.shape[0],), bool(stop), dtype=torch.bool, device=input_ids.device)
+            kw["stopping_criteria"] = StoppingCriteriaList([_RepeatStop()])
         with torch.inference_mode():
             seq = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
                                       logits_processor=LogitsProcessorList([record]), **kw)
@@ -117,6 +182,11 @@ class VLMReader:
         return out
 
     def read_page(self, bgr: np.ndarray, progress: Callable[[str], None] = lambda m: None) -> Tuple[str, float]:
+        md, p = self._read_page(bgr, progress)
+        md, self.last_repeat_removed = collapse_repeats(md)          # [Phase 22 #7] 退化重複只留一組
+        return md, p
+
+    def _read_page(self, bgr: np.ndarray, progress: Callable[[str], None] = lambda m: None) -> Tuple[str, float]:
         progress("E6：OCRia-1 整頁轉錄（補漏）")
         h, w = bgr.shape[:2]
         s = min(1.0, (4_100_000 / (w * h)) ** 0.5)                       # 模型卡：影像預算約 4.1 MP

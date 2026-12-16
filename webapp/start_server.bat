@@ -9,7 +9,7 @@ rem 2026-12-09 new PC: miniconda dev env
 if exist "D:\miniconda3\envs\dev\python.exe" set PY=D:\miniconda3\envs\dev\python.exe
 if exist ".venv\Scripts\python.exe" set PY=.venv\Scripts\python.exe
 echo 使用 %PY%
-echo 啟動後開啟 http://127.0.0.1:8000/   （上傳辨識：http://127.0.0.1:8000/demo）
-start "" http://127.0.0.1:8000/demo
+echo 啟動後開啟 http://127.0.0.1:8000/   （上傳辨識）
+start "" http://127.0.0.1:8000/
 "%PY%" app.py
 pause

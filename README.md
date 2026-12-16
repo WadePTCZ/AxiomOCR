@@ -55,6 +55,8 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 事後分析：OCR 讀得到值 96%，錯的主要是新格式的 key → value 配對（電子發票證明聯的「賣方：統編」、沒有分隔符號的 key、一行多個 key）。
 新格式的單據請先在網頁上檢查配對結果，或把錯的格式加進開發集。
 
+**Phase 22 的計分稽核**：簡報早期的大數字來自合成資料（99.7%，欄位位置已知）與開發集（師大 97.8% 只問值有沒有出現在輸出；值對且放對欄位 85.6%），配對也只算召回。嚴格重算（值與 key 都要完全相同、多出來的配對算錯）：第一批測試集配對 33.7%、精確率 41.8%、整份全對 5%。**第二批測試集**（37 張，凍結、只跑一次）：Phase 21 版 35.3% → Phase 22 版 **41.4%**（嚴格，+23 / −0，p = 2.4e-7），精確率 45.3%、整份全對 5%。錯的配對 70% 是「值讀到了、key 沒配上」，OCR 沒讀到只有 8%。見 findings §2x。
+
 ## 模型
 
 每個方法一個 Hugging Face 模型庫（公開），依需要選擇；每個模型庫的 README（模型卡）有內容、出處、授權與推論範例。
@@ -81,6 +83,10 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | `presentation/src/` | 產生完整實驗簡報的程式（python-pptx） |
 
 ## 安裝
+
+最簡單（Windows）：雙擊或執行 **`setup.bat`**（[Phase 22] 新增）——用 uv 建 Python 3.12 環境到 `webapp\.venv`、裝 `requirements.txt` 與 torch
+（有 NVIDIA 顯示卡裝 CUDA 版，否則 CPU 版）、從 Hugging Face 下載 E4 的模型與知識層資料；`setup.bat e5 e6` 另外下載 E5 / E6，`setup.bat cpu` 不裝 CUDA 版 torch。
+完成後執行 `start.bat`（首頁就是上傳辨識）。手動安裝：
 
 ```bat
 git clone https://github.com/wadePTCZ/AxiomOCR.git
@@ -112,7 +118,7 @@ hf download WadePTCZ/AxiomOCR-E6-dual-reader-ocria1 --local-dir output/E6_dual_r
 
 ## 使用
 
-網頁：`python webapp/app.py` → http://127.0.0.1:8000/demo（上傳圖片或 PDF，勾選要看的方法 E1…E6；同網域的人可以連：`HOST=0.0.0.0`）。
+網頁：`start.bat`（或 `python webapp/app.py`）→ http://127.0.0.1:8000/ （首頁就是上傳辨識：上傳圖片或 PDF，勾選要看的方法 E1…E6；同網域的人可以連：`HOST=0.0.0.0`）。
 
 Python：
 

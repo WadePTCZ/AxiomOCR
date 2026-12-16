@@ -1,7 +1,7 @@
 """[Phase 16] 把 output/ 做成可以整個複製到另一台電腦的部署包（模型已由 phase12_results/make_output.py 放好）。
 python deploy/make_bundle.py <專案資料夾> [--uv <uv.exe>] [--no-torch-wheel] [--no-runtime]
 放進 output/：
-  webapp/            網頁程式 ＋ 資料的快照（registry.sqlite 等大檔用硬連結）＋ 互動報告用的圖（webapp/report/）
+  webapp/            網頁程式 ＋ 資料的快照（registry.sqlite 等大檔用硬連結）
   start.bat / stop.bat / status.bat / setup.bat / allow_lan.bat    [Phase 18] 純 cmd（deploy/bundle/），不用 PowerShell
   runtime/           [Phase 18] 可攜的 Python 3.12 ＋ 套件（py312、py312gpu；硬連結）→ 另一台電腦不用安裝、不用連網
   onnx/              [Phase 18] OpenVINO 加速用的 PaddleOCR ONNX（沒有 NVIDIA GPU 時 CPU 快約 10 倍）
@@ -60,8 +60,7 @@ SKIP_FILE = re.compile(r"^(test_.*|debug_.*|.*\.log|server\.pid|.*\.ps1|measure_
 for stale in (OUT / "webapp" / "server_ctl.ps1", OUT / "setup" / "setup.ps1"):    # 以前的部署包留下的 PowerShell 腳本
     stale.unlink(missing_ok=True)
 put_tree(WEB, OUT / "webapp", skip=lambda r: bool(set(r.parts[:-1]) & SKIP_DIRS) or r.parts[0] in SKIP_DIRS or bool(SKIP_FILE.match(r.name)))
-for url_dir, src in (("figs", PROJ / "presentation" / "figs"), ("phase5_results", PROJ / "phase5_results"), ("images", PROJ / "images")):
-    put_tree(src, OUT / "webapp" / "report" / url_dir)    # 互動報告（/）用的圖：app.py 找不到 ../presentation/figs 時用這裡
+# [Phase 22] 實驗報告頁已移除 → 不再複製報告用的圖（webapp/report/）
 
 # 2. 啟動 / 關閉 / 檢查 / 區網防火牆：[Phase 18] 純 cmd（deploy/bundle/*.bat，不呼叫 PowerShell；中文訊息由 webapp/ctl.py 印）
 for f in ("start.bat", "stop.bat", "status.bat", "setup.bat", "allow_lan.bat", "measure.bat"):    # [Phase 21] measure.bat：速度 / 記憶體量測

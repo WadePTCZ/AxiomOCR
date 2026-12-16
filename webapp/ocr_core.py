@@ -440,7 +440,7 @@ def make_tracks(crop_bgr):
     return [crop_bgr, t1, t2, binarize(t2)], red_ratio
 
 
-CHARSETS = {"int": "0123456789,", "money": "0123456789,.$NT", "date": "0123456789/-.年月日",   # [Phase 13] 年月日：顯示保留原格式（比對仍只用數字）
+CHARSETS = {"int": "0123456789,", "money": "0123456789,.$NT", "date": "0123456789/-.年月日至到~～",   # [Phase 22] 期間的「至 / 到 / ~」不刪   # [Phase 13] 年月日：顯示保留原格式（比對仍只用數字）
             "taxid": "0123456789", "code": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"}
 _ALLOWED_CACHE: Dict[str, np.ndarray] = {}
 

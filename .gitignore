@@ -104,8 +104,11 @@ phase*_results/**
 !phase*_results/**/
 !phase*_results/**/*.py
 !phase21_results/commons_test/PROTOCOL.md
+webapp/data/kv_linker.grid.json
 !phase18_results/convert_onnx.md
 phase21_results/frozen/
+phase22_results/frozen/
+!phase22_results/commons_test2/PROTOCOL2.md
 
 # ---- 簡報：只留產生簡報的程式 ----
 presentation/figs/

@@ -46,7 +46,7 @@ def show(h):
     print(f"  OCRia-1（E6）：{h.get('vlm')}")
     if h.get("low_mem"):
         print(f"  記憶體 {h.get('ram_gb')} GB：模型輪流載入（每個階段做完就放掉，下一份文件再載入）")
-    print(f"  這台電腦：http://127.0.0.1:{PORT}/demo")
+    print(f"  這台電腦：http://127.0.0.1:{PORT}/")
     if h.get("lan"):
         urls = h.get("lan_urls") or []
         print("  同一個區網的其他電腦：" + ("、".join(urls) if urls else "（找不到區網 IP）"))
@@ -78,7 +78,7 @@ def cmd_wait():
     print("  要關閉請執行 stop.bat。紀錄：webapp\\server.log、webapp\\server.err.log")
     print("  這個視窗可以關閉：伺服器會繼續在背景執行。")
     if "--browser" in sys.argv:
-        webbrowser.open(f"http://127.0.0.1:{PORT}/demo")
+        webbrowser.open(f"http://127.0.0.1:{PORT}/")
     return 0
 
 

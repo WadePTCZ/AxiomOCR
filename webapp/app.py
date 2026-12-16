@@ -1,5 +1,5 @@
-"""本機網頁伺服器：互動報告（/）+ 上傳辨識展示（/demo）。
-啟動：python app.py  → 瀏覽器開 http://127.0.0.1:8000
+"""本機網頁伺服器：上傳辨識（首頁 /；舊網址 /demo 是同一頁）。[Phase 22] 實驗報告頁移除（使用者要求；報告在簡報裡）。
+啟動：python app.py  → 瀏覽器開 http://127.0.0.1:8000/
 [Phase 16] 裝置自動判斷（OCR_DEVICE=auto）：Paddle 看得到 GPU 就用 GPU，否則 CPU；沒有可用的 GPU 時 E6（OCRia-1）不提供。
 模型優先從部署包（output/E*/）載入（model_paths.py）。HOST（預設 127.0.0.1；Docker 用 0.0.0.0）、PORT（預設 8000）。"""
 import os
@@ -37,7 +37,6 @@ sys.path.insert(0, str(HERE))
 from runner import (Pipeline, load_document, torch_available, vlm_in_worker, decider_available, decider_in_worker,
                     E5_MODE, low_mem, total_ram_gb, upscale_image)
 
-PROJ = HERE.parent
 UPLOADS = HERE / "uploads"; UPLOADS.mkdir(exist_ok=True)
 SAMPLES = HERE / "samples"
 MAX_MB = 30
@@ -63,7 +62,7 @@ def lan_urls(port: int) -> list:
     except OSError:
         pass
     order = ([primary] if primary else []) + sorted(ips - {primary})
-    return [f"http://{ip}:{port}/demo" for ip in order if ip and not ip.startswith(("127.", "169.254."))]
+    return [f"http://{ip}:{port}/" for ip in order if ip and not ip.startswith(("127.", "169.254."))]
 
 
 def _gc_jobs():
@@ -400,34 +399,23 @@ def crop_png(jid: str, p: int, f: int, t: int):
 
 @app.get("/")
 def index():
-    # index.html 也會發布成 claude.ai Artifact（發布時才包外框），本機伺服器這裡自己補上
-    from fastapi.responses import HTMLResponse
-    body = (HERE / "static" / "index.html").read_text(encoding="utf-8")
-    if not body.lstrip().lower().startswith("<!doctype"):
-        body = ('<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
-                '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body>'
-                + body + "</body></html>")
-    return HTMLResponse(body)
+    """[Phase 22] 首頁 = 上傳辨識（實驗報告頁移除：它也會把簡報用的圖（含私人單據的裁切）開放給區網）。"""
+    return FileResponse(HERE / "static" / "demo.html")
 
 
 @app.get("/demo")
-def demo():
+def demo():                                               # 舊網址（書籤、舊版 start.bat）→ 同一頁
     return FileResponse(HERE / "static" / "demo.html")
 
 
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-# 互動報告用的圖：專案資料夾裡在 ../presentation/figs 等處；[Phase 16] 部署包（output/webapp）裡在 webapp/report/ 底下
-for _url, _rel in (("/figs", "presentation/figs"), ("/results", "phase5_results"), ("/images", "images")):
-    _d = next((d for d in (PROJ / _rel, HERE / "report" / Path(_rel).name) if d.is_dir()), None)
-    if _d is not None:
-        app.mount(_url, StaticFiles(directory=_d), name=_url.strip("/"))
 
 if __name__ == "__main__":
     import uvicorn
     port = int(os.environ.get("PORT", "8000"))
     host = os.environ.get("HOST", "127.0.0.1")           # [Phase 16] Docker 容器裡要 0.0.0.0；[Phase 18] 部署包預設 0.0.0.0（區網）
     (HERE / "server.pid").write_text(str(os.getpid()), encoding="ascii")    # [Phase 18] stop.bat 的備援（關閉 API 沒回應時）
-    print(f"開啟瀏覽器：http://127.0.0.1:{port}/  （上傳辨識：http://127.0.0.1:{port}/demo）", flush=True)
+    print(f"開啟瀏覽器：http://127.0.0.1:{port}/  （上傳辨識）", flush=True)
     if host in ("0.0.0.0", "::"):
         print("區網其他人：" + "、".join(lan_urls(port)), flush=True)
     uvicorn.run(app, host=host, port=port, log_level="warning")
