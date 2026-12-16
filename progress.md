@@ -586,3 +586,8 @@
 - [done] 157 文件與簡報：findings §2x ①–⑤、research_notes Phase 22 ①–⑥、README（setup.bat、首頁、Phase 22 的計分與第二批）、webapp/README（Phase 22 表）、部署說明（網址）；
   簡報新增第 23 節 Phase 22（23 頁，含熱力圖、計分稽核、決策模型、第二批），總結改第 24 節（預期 vs 實際、結論、限制、下一步加 Phase 22），一頁摘要改成先放未知單據的嚴格數字；
   建置 274 頁、validate 通過、新頁與改過的頁逐頁看過。使用者的網頁伺服器用新程式重啟（首頁 = 上傳辨識；環境檢驗報告的電話 / 傳真 / 至 / 品項都已修正）。
+- [done] 158 同步 GitHub 與 Hugging Face（使用者要求，2026-12-17）：公開前掃描（> 10 MB 0、電話 / 身分證 / email 0）；私人單據上的人名改成「姓 ＋ ○」
+  （findings、research_notes、progress、task_plan、build_phase22.py、occlusion.py、schema.py 註解）；phase22_results/frozen/ 不進版控。
+  GitHub：commit be60569（noreply）推送。HF：E4 加 webapp_data/kv_linker.pkl（XFUND 訓練 → 模型卡註明 CC BY-NC-SA 4.0、只限非商業）＋ 模型卡；
+  E5 模型卡改成「合成 99.70%（欄位位置已知）；真實單據上沒有可量測的效果」；E6 模型卡：重複截斷已修正、第二批 56.8% vs E4 57.1%；E1–E3 沒有變更。
+  驗證：7 個都公開、檔案與大小和 release_hf 相同、不登入也下載得到。

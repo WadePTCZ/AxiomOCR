@@ -20,7 +20,7 @@ SKIP_DIR = {"__pycache__", "runs", "wandb"}
 PADDLE = [("PP-OCRv6_medium_det", "文字偵測", "PaddlePaddle/PP-OCRv6_medium_det", "Apache-2.0"),
           ("PP-OCRv6_medium_rec", "文字辨識（CTC）", "PaddlePaddle/PP-OCRv6_medium_rec", "Apache-2.0")]
 REC2 = [("ch_RepSVTR_rec", "第二辨識模型（日期類欄位的額外候選）", "PaddlePaddle/ch_RepSVTR_rec", "Apache-2.0")]
-E4_DATA = ["addr_ranker.pkl", "kv_keys.pkl", "seller_ranker.pkl", "lilt_seller"]
+E4_DATA = ["addr_ranker.pkl", "kv_keys.pkl", "seller_ranker.pkl", "lilt_seller", "kv_linker.pkl"]
 
 REPOS = [
     dict(id="E1", folder="E1_fullpage_ocr", name="AxiomOCR-E1-fullpage-ocr", title="E1 整頁 OCR（純 PaddleOCR）",
@@ -52,7 +52,10 @@ REPOS = [
               "**這是部署包的預設（零 VLM、零 LLM）。**",
          models=PADDLE + REC2, upto="E4", lic="apache-2.0", params=["E4_gate.json", "solver_params.json", "kie_ranker.pkl", "knowledge/"],
          extra=E4_DATA,
-         result="合成台灣 PO 基準集：99.31%；師大 10 張（182 欄，開發集）E4 ＋ 知識層 97.8%；FATURA 測試版型固定欄位 97.5%；**沒看過的台灣單據 40 張（Phase 21 預先登記的測試集）：核銷欄位 58.2%、key → value 配對 37.9%（開發集 79.2%）**，錯的主要是新格式的 key → value 配對（OCR 讀得到值 96%）—— 新格式的單據請先檢查配對結果"),
+         result="合成台灣 PO 基準集：99.31%；師大 10 張（182 欄，開發集）E4 ＋ 知識層 97.8%；FATURA 測試版型固定欄位 97.5%；**沒看過的台灣單據 40 張（Phase 21 預先登記的測試集）：核銷欄位 58.2%、key → value 配對 37.9%（開發集 79.2%）**，錯的主要是新格式的 key → value 配對（OCR 讀得到值 96%）。"
+                "**Phase 22（嚴格計分：值與 key 完全相同、多出來的配對算錯）**：第二批沒看過的台灣單據 37 張（凍結、只跑一次）key → value 配對 "
+                "Phase 21 版 35.3% → Phase 22 版 41.4%（p = 2.4e-7）、精確率 45.3%、整份全對 5%；沒看過的中文表單（XFUND-zh val）9.3% → 27.8%。"
+                "合成與開發集的數字不能代表新格式 —— 新格式的單據請先檢查配對結果"),
     dict(id="E5", folder="E5_decider_h2o_lightning_4b", name="AxiomOCR-E5-decider-h2o-lightning-4b", title="E5 E4 ＋ 決策模型（H2O-Lightning-4B，只在候選中挑選）",
          en="E4 + a 4B decision model (H2O-Lightning-4B) that only chooses among existing OCR candidates via option-letter probabilities, "
             "applied after the knowledge layer (knowledge-first).",
@@ -60,7 +63,8 @@ REPOS = [
               "需要 NVIDIA GPU（約 9 GB）或很慢的 CPU 模式。**依賴 E4**（同一套 PaddleOCR 與知識層資料）。",
          models=PADDLE + REC2 + [("H2O-Lightning-4B", "決策模型（4B，選擇題機率）", "h2oai/h2o-lightning-4b（base：Qwen/Qwen3.5-4B）", "Apache-2.0")],
          upto="E5", lic="apache-2.0", params=["E5_gate.json"], depends=["E4"],
-         result="合成台灣 PO 基準集：99.70%（α = 1% 時每頁送人工 0.04 欄）；6 個資料集 3,137 份成對比較都不比 E4K 差"),
+         result="合成台灣 PO 基準集（欄位位置由模板給定）：99.70%（α = 1% 時每頁送人工 0.04 欄）；6 個資料集 3,137 份成對比較都不比 E4K 差。"
+                "**真實單據上沒有可量測的效果**（Phase 22：師大 10 張核銷欄位 ±0、第二批沒看過的台灣單據 37 張 ±0；key → value 配對不受決策模型影響）"),
     dict(id="E6", folder="E6_dual_reader_ocria1", name="AxiomOCR-E6-dual-reader-ocria1", title="E6 雙讀者融合（E4 / E5 ＋ OCRia-1）",
          en="Dual-reader fusion: E4/E5 plus OCRia-1 (a 4B document VLM) as a second reader of the whole page; fusion rules decide per field.",
          what="OCRia-1 讀整頁（Markdown），與 E4 / E5 的每個欄位比對：兩個讀者一致就接受，不一致時依融合規則（fusion_params.json）與約束決定；"
@@ -69,8 +73,8 @@ REPOS = [
                                   "OCRia-1 License（修改版 OpenRAIL-M）")],
          upto="E6", lic="other", params=["fusion_params.json"], depends=["E4", "E5"],
          result="師大 10 張（182 欄，開發集）：E6 96.7%，加知識層 98.4%（OCRia-1 單獨 82.4%）。"
-                "**已知問題**：OCRia-1 的整頁轉錄偶爾陷入重複（高鐵乘車證明：同一行 350 次），融合會把重複的每一行當成補抓的欄位"
-                "（欄位 478 個、E6 約 5 分鐘）；修法（重複截斷）還沒做。沒有 Triton 的 Windows 會改用不編譯的解碼（結果相同、慢約一倍）"),
+                "Phase 22：整頁轉錄的退化重複已修正（GitHub 的 webapp/vlm_reader.py：重複 ≥ 8 次就停、≥ 4 次只留一組；高鐵乘車證明的假欄位 357 → 9，師大 98.4% 不變）。"
+                "第二批沒看過的台灣單據 37 張：核銷欄位 E6 56.8%（E4 57.1%）→ 真實的未知單據上沒有可量測的效果；每頁約 31 秒（沒有 Triton 的 Windows 用不編譯的解碼）"),
 ]
 
 
@@ -122,7 +126,9 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
                  "| `kv_keys.pkl` | key 分類器（Phase 20，規則詞庫找不到的 key，本專案訓練） |\n"
                  "| `seller_ranker.pkl` | 店名行排序器（Phase 19，梯度提升樹，本專案訓練；LiLT 的備援） |\n"
                  "| `lilt_seller/` | LiLT 店名行排序器（Phase 20；由 [nielsr/lilt-xlm-roberta-base](https://huggingface.co/nielsr/lilt-xlm-roberta-base)（MIT）"
-                 "在 WildReceipt train ＋ FATURA 訓練版型上微調，fp16） |\n\n"
+                 "在 WildReceipt train ＋ FATURA 訓練版型上微調，fp16） |\n"
+                 "| `kv_linker.pkl` | 學習的 key → value 連結器（Phase 22；key 文字分類 ＋ 幾何的梯度提升樹；只用在「其他」類單據：表單、報告）。"
+                 "在 [XFUND-zh](https://github.com/doc-analysis/XFUND) train 上訓練 → **依 XFUND 的 CC BY-NC-SA 4.0，這個檔案只限非商業使用、以相同授權散布** |\n\n"
                  "放置：`knowledge/registry.sqlite`、`kie_ranker.pkl` 與 `webapp_data/*` 都複製到 GitHub 程式碼的 `webapp/data/`（見下方「安裝」）。\n")
     dep = ""
     if r.get("depends"):
