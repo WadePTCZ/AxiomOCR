@@ -195,15 +195,21 @@ def worker():
                 return prog
             if PIPE.engine is None:
                 STATE["engine"] = "載入中"
-            res_all = []
+            res_all, pimgs, pngs, orig_png = [], [], [], list(job["page_png"])
             for pi, img in enumerate(imgs):              # 第一階段：每頁 E1–E4 ＋ 知識層（classic E5 仍在這裡交錯執行）
-                res, crops = PIPE.process_page(img, job["use_decider"] and not stage5, prog_for(pi),
-                                               gt=job["gt"] if pi == 0 else None, plan=job["plan"])
-                STATE["engine"] = f"就緒（{PIPE.engine.device}）"
-                if res.get("upscale"):                   # [Phase 21 ③] 字太小時管線用放大的頁面 → E5 / E6 也用同一張（疊框用 viewBox，原圖照顯示）
-                    imgs[pi] = upscale_image(img, res["upscale"])
-                res_all.append(res); job["crops"][pi] = crops
-                job["pages"].append(snap(res, pend))
+                # [Phase 23] 一張影像可能有好幾份單據（doc_split）→ 每一份當一頁（自己的影像、結果、裁切）
+                for sub, res, crops in PIPE.process_image(img, job["use_decider"] and not stage5, prog_for(pi),
+                                                          gt=job["gt"] if pi == 0 else None, plan=job["plan"]):
+                    STATE["engine"] = f"就緒（{PIPE.engine.device}）"
+                    pngs.append(orig_png[pi] if sub is img else cv2.imencode(".png", sub)[1].tobytes())
+                    if res.get("upscale"):               # [Phase 21 ③] 字太小時管線用放大的頁面 → E5 / E6 也用同一張（疊框用 viewBox，原圖照顯示）
+                        sub = upscale_image(sub, res["upscale"])
+                    pimgs.append(sub)
+                    job["crops"][len(res_all)] = crops; res_all.append(res)
+                    job["page_png"] = pngs + orig_png[pi + 1:]
+                    job["n_pages"] = len(pngs) + len(imgs) - pi - 1
+                    job["pages"].append(snap(res, pend))
+            imgs = pimgs
             if stage5:                                   # 第二階段：決策模型一次載入，每頁知識層優先的 E5
                 if lm:
                     PIPE.release_engine(); STATE["engine"] = "已放掉（省記憶體；下一份文件自動載入）"

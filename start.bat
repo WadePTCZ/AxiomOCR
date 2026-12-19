@@ -8,4 +8,6 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-timeout /t 8 >nul
+rem System32 path: a Git/MSYS "timeout" on PATH takes different arguments
+"%SystemRoot%\System32\timeout.exe" /t 8 >nul 2>&1
+exit /b 0

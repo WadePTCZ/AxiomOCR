@@ -227,7 +227,7 @@ def main():
                       f"{', '.join(fs + (['kie_ranker.pkl'] if f == 'E4_constraint_solver' else [])) or '—'} |" for f, t, ms, fs, _ in METHODS)
     (OUT / "README.md").write_text(f"""# 各方法（E1–E6）使用的模型與參數
 
-**重要：E1–E6 沒有任何類神經網路是本專案訓練或微調的。** 辨識、決策、VLM 模型都是官方釋出的預訓練權重；
+**重要：E1–E6 的辨識、決策、VLM 模型都是官方釋出的預訓練權重，本專案沒有重新訓練。** 例外（本專案微調、**非商業**）：Phase 20 的 LiLT 店名模型（`webapp/data/lilt_seller/`）與 Phase 32 部署的 key → value 連結器：NEW（`E4_constraint_solver/kv_neural_NEW/`，13 個資料集訓練，預設）、D4（`E4_constraint_solver/kv_neural_D4/`，XFUND 微調）。 辨識、決策、VLM 模型都是官方釋出的預訓練權重；
 本專案擬合 / 訓練出來的只有：選擇性閘門的 logistic 參數與門檻（`E1b_gate.json`、`E4_gate.json`、`E5_gate.json`，用 140 頁合成基準集擬合），
 以及 Phase 15 的國外欄位角色排序器（`E4_constraint_solver/kie_ranker.pkl`，梯度提升樹、不是類神經網路；用 SROIE / CORD / WildReceipt / FATURA 的訓練切分 617 份訓練）。
 其餘是演算法與規則，參數寫在 `solver_params.json`（E2–E4）與 `fusion_params.json`（E6）。
@@ -341,6 +341,16 @@ E4 之後的領域知識層（Phase 12 / 15，零 VLM / 零 LLM）用到的資�
 | 增值税发票（大陸增值稅發票，38 張） | 18.1% → **97.7%**（發票號碼、買方、買方稅號、金額、稅額從幾乎 0 到 95–100%） |
 | SROIE / WildReceipt / CORD | 65.4 → 69.5% / 63.5 → 67.8% / 89.2 → 90.6% |
 | 師大 10 張（固定欄位 160 個值） | 137 → 137（不變：台灣單據的配對只補空的欄位） |
+
+## Phase 32（2026-12-19）：key → value 連結器 NEW（D4 可切回）、PaddleOCR 3.8.0
+
+- `E4_constraint_solver/kv_neural_NEW/`（預設）：NEW = ENS(M1+M2)+ser（M1：LiLT 多工；M2：GeoLayoutLM-large），用 13 個公開資料集的 OCR 段落訓練
+  （PROTOCOL7、只用 val 選、test 只跑一次）；`E4_constraint_solver/kv_neural_D4/`：Phase 30R 的 D4 = ENS(C4+B2)+ser（XFUND 微調）。
+  兩者都是 fp32 safetensors（各 2.65 GB，與訓練的 checkpoint 逐位元相同，sha256 在 `manifest.json`），說明見各自的 `MODEL_CARD.md`；**非商業**（訓練資料的授權）。
+- 用法（`webapp/kv_neural.py`）：規則的 key → value 配對先放，模型只補規則沒用到的 key / 值；固定欄位不動。`KV_NEURAL=0` 關閉、`KV_NEURAL_MODEL=D4` 切回 D4。
+  GPU 模式（網頁程序 `runtime\\py312gpu` 沒有 torch）→ 模型在另一個程序 `kv_neural_worker.py`（`runtime\\py312`）。
+- 使用者的 19 份發票（E4full KV）：29.0% → D4 40.9% → NEW 44.3%；每頁約 0.2–0.3 s（GPU）。
+- `runtime\\py312`、`runtime\\py312gpu` 的 paddleocr / paddlex 升到 3.8.0（傳統 OCR 的程式沒變，13 頁回歸逐字相同）。
 """, encoding="utf-8")
     manifest = {f"{folder}/{m}": {k: v for k, v in i.items()} for folder, m, i in summary}
     (OUT / "MANIFEST.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")

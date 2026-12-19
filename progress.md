@@ -591,3 +591,194 @@
   GitHub：commit be60569（noreply）推送。HF：E4 加 webapp_data/kv_linker.pkl（XFUND 訓練 → 模型卡註明 CC BY-NC-SA 4.0、只限非商業）＋ 模型卡；
   E5 模型卡改成「合成 99.70%（欄位位置已知）；真實單據上沒有可量測的效果」；E6 模型卡：重複截斷已修正、第二批 56.8% vs E4 57.1%；E1–E3 沒有變更。
   驗證：7 個都公開、檔案與大小和 release_hf 相同、不登入也下載得到。
+
+## Phase 23（2026-12-17 開始）：零 VLM、全部 key → value、未見版型
+- [start] 使用者寫好 24 張的 GT JSON（巢狀語意欄位，210 種路徑、661 個值）；要求先派子代理查文獻、讀完評估可行再實驗；電 / 話 / 傳 的偵測合併不允許。
+- [done] 158 文獻（5 個子代理）：偵測 / 成行、繁中辨識、未見版型 key → value、表格 / 品項、合成 / 弱監督 / 評估 → findings §2y ④、research_notes Phase 23。
+  本機驗證：PaddleX 只要框高 / 寬 ≥ 1.5 就轉 90°（crop_image_regions.py:206）；OCR.yaml 把模型預設 0.2 / 0.45 / 1.4 蓋成 0.3 / 0.6 / 1.5。
+- [done] 160–161 評分器 gt_eval.py（讀得到、字元召回、配對寬鬆 / 嚴格）＋ 成對比較 gt_paired.py；基準（runs/base）：讀得到 87.5%、CR 92.9%、配對 60.2%（嚴格 55.1%）。
+  事後評分修正（任何系統改動前）：讀得到看全部輸出、「X (Y)」、NT 金額、期別語意、iso / 翻譯改推論值。
+- [done] 「電傳」根因：DB 機率圖兩字之間沒有谷（0.97–1.0）→ 門檻拆不開；開發集 25 頁只有這 1 例，另有 4 個真的直書。
+- [done] 162 D1 行重組（webapp/line_form.py ＋ runner.process_page）：環境檢驗報告的 E1 行直接是「電話：(03)5545022~7」「傳真：(03)5545028」；
+  4 個直書不動、28 個字距標籤合併。第一次（d1）配對 −1（統一發票二聯式：「全」＋「額」先併成一行 → key_fuzzy 沒有候選字、不能換成「金額」）
+  → key_fuzzy.annotate 也給「詞庫認得、但只是形近誤讀寫法」的 key 候選字 → d1b：24 份所有指標 +0 / −0。
+  schema 的電話正規式保留號碼範圍 / 分機（「~7」「#12」「轉 123」）。
+- [done] D2 偵測參數：box_thresh 0.5（d2_bt050，D1b 程式）配對寬鬆 +1 / −5、嚴格 +1 / −6（Δ −1.0 點 [−2.3, −0.2]）→ 不採用（維持 0.6）。
+  （d2_bt045 / d2_model 在改程式時開跑、程式版本不一 → 刪掉，改在 D3 程式上重跑 d3_detmodel / d3_slow）
+- [done] D3 一圖多張切分（webapp/doc_split.py ＋ Pipeline.process_image；app.py / run_dev.py 改用 process_image）：
+  E1 行的空白溝 ＋ 兩邊相同文字的位移一致（＝ 兩段起點的距離）＋ 只有 2 種相同文字時兩邊都要有日期。
+  103 頁（開發 26 ＋ Commons 第一批 40 ＋ 第二批 37）：切對 12、切錯 0、漏 1（s1_013）；規則是看過這些頁之後定的 → 這兩批對切分規則已是開發集。
+  使用者 GT（事後 2 版評分器）：配對寬鬆 60.9 → 63.5%（+13 / −0，p = 0.00024）、嚴格 55.1 → 57.4%（+11 / −0，p = 0.001）；配對精確率 68.0 → 67.6%。
+- [done] 評分器事後 2：中英並列（「台灣高鐵 Taiwan High Speed Rail」）中文段或英文段都算；新增配對精確率（值是這份 GT 的某個值，下界）。
+- [done] D2 其餘偵測參數（D3 程式上）：模型自帶預設 0.2 / 0.45 / 1.4 → 配對 +2 / −24（p = 1e-5，Δ −4.5 點 [−8.2, −1.6]）、讀得到 87.7 → 85.7%；
+  score_mode slow → +1 / −6（Δ −1.0 點 [−2.3, −0.2]）、CR +0.33（不顯著）→ 偵測參數全部維持 0.3 / 0.6 / 1.5 / fast（PaddleX 的覆寫在這些單據上比較好）。
+- [done] K1 交通票證的內容判型（webapp/transit_kb.py ＋ schema._apply_transit_kb）：英文站名、到站時間、票種 / 旅客別、付款方式（含台鐵「刷 / 支{序號}」）、
+  車廂、有效期限、發行日期、高鐵訂位代號；同一類 ≥ 3 種 = 勾選清單不補；高鐵票面沒有業者 → 台灣高鐵。
+  開發集（D3 快取、只換 schema）：配對寬鬆 63.5 → 75.6%（+59 / −0，p = 3.5e-18）、嚴格 57.4 → 68.9%（+56 / −0）、配對精確率 67.6 → 72.1%。
+  增益全在 4 份車票（規則是看著它們寫的）→ 要在沒看過的車票上驗證（第三批 S4）。
+- [run] 163 未見測試：國外 = XFUND ja / fr / it / pt val（200 份、6,091 組；PROTOCOL3.md，GT sha256 已記）；國內 = Commons 第三批（PROTOCOL4.md，下載中）。
+  回歸：第二批 37 張用目前的程式重跑（reg/b2_p23）。
+- [done] 切分改為沿用整張影像的 E1 行（重新偵測會讓邊緣的字不同：第二批 s4_055「台灣高鐵」→「台灣高」）；買受人區塊的地址不當賣方地址（s2_016）。
+  最後候選（runs/d4）：使用者 GT 配對 60.9 → 75.6%（+72 / −0）、嚴格 55.1 → 68.9%、讀得到 87.7 → 88.1%、CR 93.0 → 93.3%；第二批回歸 +0 / −0（配對、欄位）。
+- [done] 凍結 P23（phase23_results/frozen/p23_webapp，63 檔，p23_webapp.sha256）；P22 = git HEAD 7d6754e（frozen/p22head）。
+- [run] 163 國外未見（PROTOCOL3）：ja 50 份兩個系統各跑完（Paddle CPU 後端、各 10,9xx 秒）；fr 前 23 份同；
+  §5 修訂（評分前）：其餘改用 OpenVINO（MODELS_DIR / OCR_ONNX_DIR；同樣權重；2 份 ja 檢查：文字、欄位讀值完全相同，框 ≤ 1 px）。
+- [run] 163 國內未見（PROTOCOL4）：Commons 第三批下載 120 張（S1–S3 各 25、S4 45；dHash 重複 0）；獨立的標註子代理看圖建 GT
+  （中途碰到使用量上限、03:20 之後續做，每完成一層就存檔）。
+- [done] 164（部分）：webapp/README 的 Phase 23 表、research_notes 的實驗紀錄、findings §2y ⑤；簡報 build_phase23.py（第 24 節 12 頁；總結改第 25 節），
+  試建 289 頁、新頁逐頁看過（修了 3 處）；未見測試的頁在結果出來後自動填入。
+- [done] R1（文獻：解碼時處理簡體字）E1_MERGE=1（整頁 OCR 解碼前把簡體字的機率併到繁體字；E2–E4 本來就有）：開發集 E1 行 1,281 行中改了 5 行，
+  逐一看過都是改對（准貨→進貨、被舉→檢舉、其迪→其進、社犯→社記、大迷10箱→大迷紙10箱），但都不是 GT 的值 → 使用者 GT 所有指標 +0 / −0。
+  沒有放進凍結的 P23（未見測試不含它）→ 預設仍關；列為下一版的候選（只在開發集驗證過）。
+- [done] 163 未見測試（凍結、只跑一次）：
+  - 國內第三批（GT sha 9839aee2…，39 份：S1–S3 各 10、S4 9）：嚴格配對 38.9 → 38.9%（+0 / −0）、核銷欄位 55.8 → 55.8%、精確率 51.9 → 45.1%；各層都 +0 / −0。
+    事後：多的 47 組全是車票判型、看圖 46 / 47 正確；切開 2 張（都對）。
+  - 國外 XFUND 四語 200 份：嚴格配對 14.6 → 14.6%（+0 / −0；ja 6.6、fr 21.3、it 11.1、pt 18.6%）。事後：切分 8 / 200（重複子表單 / 兩頁並排）、行重組 1 處，配對都不變。
+  - 結論：開發集的增益沒有轉移；Phase 23 = Phase 22 on 沒看過的單據。
+- [done] 164 文件與簡報：findings §2y ⑥–⑧、research_notes、webapp/README；簡報 289 頁（第 24 節 Phase 23 12 頁、總結第 25 節），validate 通過，新頁 / 改過的頁逐頁看過（一頁摘要的溢出已修）。
+
+## Phase 30R（2026-12-18 開始）：在本機復現 Phase 30（依指南重寫）＋ 新樣本評估
+- [start] 讀完 Phase30_實驗紀錄與復現指南.md（888 行）與模型架構圖參考（IJCAI-24 能量式框架、Zhang 等的圖修正模組、極座標 vs 直角座標）。
+- [done] 165 新樣本 19 份（＋ 出差報告 GT 沒有影像）；dHash：7 份與師大 / 台灣開發集同一張；GPU：RTX 5060 Ti 16 GB；torch 2.15 cu134、transformers 5.23.0；bitsandbytes 沒裝。
+  使用者決定：先評估 Phase 22 / 23、再復現；程式依指南重寫（另一台電腦的程式與權重不複製）。
+- [done] 166 第一部分：計分器重寫並校準（與 Phase 30 的現行數字相同），凍結後評 P23：E4full KV 29.0 → 29.0%（+0 / −0；新 10 份 25.2 → 25.2%）。
+- [run] 167 第二部分：下載完成 LiLT、bert 詞表、XFUND（zh ＋ 6 語 train）、GeoLayoutLM 原始碼；GeoLayoutLM 權重 / Qwen3.5-4B 下載中。
+  p30r_lilt.py ＋ re30r.py（方法 A / C）寫完、驗證：段落數 / 連結數 / dev 切分與指南完全相同；GPU 佇列 C1 → A1 → C2 → A2 → C3 開跑（每輪約 27 秒）。
+- [done] 167 方法 B：p30r_geo.py ＋ geo30r.py（GeoLayoutLM 原始碼不改；transformers 5 相容層照指南 §6.6）。
+  驗證：預訓練權重缺 0 / 多 0；FUNSD RE 權重缺 0 / 多 0 / 無效 0；B1 可訓練 126.2 M / 415.5 M（與指南相同）；XFUND-zh val 的 [UNK] 57.2%（與指南相同）。
+  發現並修正：transformers 5 的 BertTokenizerFast(vocab_file=…) 會忽略詞表（只剩 5 個 token、全部 [UNK]）→ 改用 from_pretrained(資料夾) 並加檢查。
+- [done] 167 gold 段落（XFUND-zh val，門檻 0.5；指南在括號）：
+  C1 no_label 74.1 / 74.7 / 74.4（73.2 / 73.8 / 73.5）、pred 74.8（73.7）、gold 79.5（78.7）、SER 0.891（0.883）；
+  B0 77.2 / 35.2 / 48.4（77.0 / 34.6 / 47.7）、pred 44.0（43.6）、gold 52.6、P 94.9（51.9、P 94.8）。都在 ±2 以內。
+- [run] B1 與 LiLT 佇列同時在 GPU 上跑（B1 約 4 GB）：B1 第 6 輪 dev no_label 0.44 / gold 0.82（指南：0.40 / 0.85）。re30r.py eval 加存每份的機率（probs_<split>.pt，集成 D 用）。
+- [done] 端到端與計分程式：ocr30r.py（XFUND val 的 E1 模式 OCR，凍結 P22、OpenVINO）、pages30r.py（方法 B 用的頁面影像；發票 23 頁、比例 1 或 2 倍、全部一致）、
+  e2e30r.py（OCR 行 → kv_learned.segments → 閱讀順序 → 模型 → cand p ≥ 0.1 ＋ SER）、score30r.py（比對函式直接取自凍結的 score_inv.py，先核對 sha256；
+  rules / rules+GBDT / E4full 與凍結計分器完全相同：KV 21.4 / 22.3 / 29.0%）、stats30r.py（bootstrap ＋ McNemar）、vlm30r.py。
+  C1 在發票（事後、先看）：C1+ser KV 30.9%、E4full[rules+C1+ser] 38.2%（指南的 C2 / C3 是 35.8 / 37.7%）。
+- [fix] 機率原本存 float16 → 飽和的機率（0.9996 與 0.9998）變成同分、argmax 換了 key（B0 F1 48.4 → 49.1）。改存 float32（e2e 的候選存完整精度），
+  重跑 C1 / B0 eval 後統計與評估器完全相同；bootstrap：C1 74.4 [67.5, 80.6]（指南 73.5 [67.3, 79.2]）、C1 − B0 +26.0 [+19.1, +33.6]、p = 9.8e-139（指南 +25.8、p = 2.4e-135）。
+- [done] B1（20 輪、932 s、峰值 4.2 GB；dev no_label 最好 0.558）val：no_label 51.5 / 74.8 / 61.0（指南 36.2 / 64.7 / 46.4）、pred 62.6（31.0）、gold 86.4（83.0，超出 ±2）、SER 0.754。
+  比指南的 B1 強很多（尤其不給標籤時）；原本的 geo30.py 不在本機，原因無法查證 → 記為向上的偏差。
+- [done] A1 val：no_label 50.0 / 53.4 / 51.6（指南 38.7 / 42.4 / 40.5，超出 ±2；雙仿射頭 40 輪還在爬升，dev 最好 0.433）。
+- [done] XFUND val E1 OCR（凍結 P22、OpenVINO CPU，50 份 921 s；3 份被 P22 的切分切成 2 頁）。基準與指南**完全相同**：
+  rules 嚴格 27.1 / 8.7 / 13.2、寬鬆 28.3、539 組；rules+GBDT 45.3 / 25.3 / 32.5、寬鬆 49.8、933 組；GT 1,672 組；OCR 上限 92.0%。
+- [calib] 方法 B 的 word 切法（指南沒寫）用固定權重的 B0 校準（D / D′ 還沒算之前決定）：每個中日韓字一個 word → XFUND 24.3 / 744 組（指南 28.9 / 973）；
+  整段一個 → 28.7 / 998；依空白切 → 28.9 / 992、發票 E4full[rules+B0] KV 37.4%（指南 37.7%）、不含大型 36.1%（36.1%）→ 之後 B0 / B1 / 集成一律依空白切。
+- [run] LiLT 佇列拆成兩條平行（A2 → C3；A1 結束後 C2）。平行時每輪秒數不能和指南比。
+- [done] 167 復現（非 VLM 部分）完成。gold 段落（val、門檻 0.5；括號 = 指南）：C2 80.2 / 77.5 / 78.9（79.4 / 76.7 / 78.0）、A2 72.2（73.7）、C3 74.9（74.4）、
+  D(C2) 87.1 / 78.5 / 82.6 [76.4, 87.9]（86.2 / 78.0 / 81.9 [76.1, 86.8]）；C2 − C1 +4.5 [+2.3, +6.7]（+4.5）、C2 − A2 +6.6 [+3.5, +10.0]（+4.3）、
+  C2 − C3 +3.9（+3.6）、D(C2) − C2 +3.7 [+2.0, +5.5]（+3.8）。例外：A1 51.6（40.5）、B1 61.0 / gold 86.4（46.4 / 83.0）→ C1 − A1、C1 − B1 的差距較小。
+  端到端 XFUND 嚴格 F1：D 53.3（52.5）、D′ 51.6（50.3）、C2+ser 52.2（51.2）、A2+ser 48.4（48.1）、rules+D 40.9（39.1）；D − 現行 +20.8 [+16.5, +25.7]（+20.1）、
+  D − C2+ser +1.1 [−0.1, +2.2]（+1.3 [−0.4, +3.2]）、C2+ser − A2+ser +3.9（+3.2）、D − D′ +1.7（+2.3）。
+  發票 E4full KV：rules+D′ 41.4%（41.1%）、rules+D 39.3%（37.9%）、rules+C3+ser 38.5%（37.7%）、rules+C2+ser 37.1%（35.8%）、rules+A2+ser 37.1%（36.1%）；
+  E4full[rules+D′] − 現行 +12.5 [+5.1, +16.3]、10 / 0（+12.1 [+3.6, +16.7]、10 / 0）；D′ − D +2.1 [−0.5, +3.6]（指南 +3.2 [+0.3, +4.9]：這裡區間含 0）。
+  → 指南 §13.10 的 9 項容許範圍：非 VLM 的 7 項中 6 項符合（B1 gold_label 86.4 超出 ±2，向上）；VLM 2 項見下（都超出 ±3）。檔案：phase30r_results/score_all.json、e2e_stats.json、gold_stats.json。
+- [fix] Qwen3.5-4B 下載：Xet 網路錯誤中斷、--include 被當成檔名 → 改 snapshot_download（HF_HUB_DISABLE_XET=1、明確的檔案樣式、重試 6 次）。
+- [prereg] 168 延伸：PROTOCOL6.md（訓練前寫定；sha256 c62b2483…，§5 FUNSD 驗證追加後 f4a0d116…）：C2nc（不裁切）、B2（GeoLayoutLM 全模型 ＋ 影像，382.5 M 可訓練）、
+  C4（多語、不裁切、24 輪）、VLM16（bf16、XFUND 50 份）；主要比較 C2nc − C2、B2 − B1、D2 − D、E4full[rules+D4] − E4full[rules+D′]、D / D′ − VLM。
+  記憶體實測：B2 8.8 GB、LiLT 不裁切最長的文件 9.1 GB（不開 checkpointing）→ LiLT 延伸開 checkpointing，與 B2 平行。佇列 queue_ext.sh（g：B2；l：C2nc → C4）。
+- [done] bitsandbytes 0.51.0（--no-deps，不動 torch）：NF4 量化 / Linear4bit 在 5060 Ti 可用 → 指南的 4-bit VLM 也能照原樣跑。
+- [done] **GeoLayoutLM 移植驗證**（指南 §12 第 8 點、指南本身沒做）：官方 FUNSD RE 權重在 FUNSD test 50 份，照原版前處理與 linking 評分（funsd30r.py、CPU fp32）
+  → P 89.4 / R 89.1 / **F1 89.23**（932 / 1,043 / 1,046），與 checkpoint 檔名的 0.8923 相同 → 相容層、資料轉換、評分都正確。
+- [done] Qwen3.5-4B 下載：HF 一直斷線 → 剩下的位元組改從 ModelScope 鏡像分段平行抓（Range），兩個權重檔的 sha256 與 Hugging Face 的 LFS 值相同才改名。
+- [done] 168 延伸（PROTOCOL6）已完成的部分：
+  - B2（GeoLayoutLM 24 層 ＋ 影像，382.5 M 可訓練；1,390 s、9.2 GB）val no_label 80.6 / 81.8 / **81.2**（B1 61.0、C2 78.9）、gold_label 89.3；
+    B2 − B1（gold_label）+2.9 [+1.2, +4.5]、p = 0.002（主要比較 1b：有差）。
+  - C2nc（不裁切；3,441 s、3.4 GB）val no_label 82.5 / 78.8 / 80.6；C2nc − C2 +1.8 [+0.3, +3.2]（主要比較 1a：有差）。
+  - D2 = ENS(C2nc+B2)：gold 85.8 [80.5, 90.3]；D2 − D +3.2 [+1.5, +5.0]、p = 3.3e-05（1c：有差）；端到端 XFUND 嚴格 54.6 vs D 53.3：+1.2 [+0.0, +2.4]（2：下界接近 0）。
+  - C4（多語、不裁切、24 輪）與 4-bit VLM 平行訓練中；bf16 VLM 排在 C4 之後（記憶體）。
+- [done] 4-bit VLM（指南的設定；bitsandbytes 0.51、GPU 3.08 GB = 指南的 3.07 GiB）發票：V 48.4 / KV 29.8 / macro 28.1 / 不含大型 28.2 / 557 組 / 精確率 67.3
+  （指南 43.0 / 26.5 / 23.5 / 23.2 / 532 / 62.6；KV +3.3，略超過指南的 ±3）；每頁中位數 40 s（線性注意力用 PyTorch 參考實作、與 C4 平行）。
+- [done] 169（進行中）簡報：build_phase30r.py（第 25 節 11 頁 ＋ 總結第 26 節 3 頁；總結原本的第 25 節改 26），一頁摘要 / 時間線 / 取捨表加 Phase 30R；
+  試建 303 頁，新頁逐頁看過（修：標題太長、方法圖加箭頭、比較表標籤、一頁摘要與時間線的溢出）。數字從 summary30r.json 讀，VLM / C4 結果出來後重建。
+- [done] C4（多語、不裁切、24 輪；6,257 s、9.3 GB）val no_label 82.3 / 83.9 / 83.1、gold 87.8、SER 0.918；D4 = ENS(C4+B2) gold 86.9。
+  主要比較 3（發票）E4full[rules+D4] − [rules+D′] −0.2 [−1.6, +2.6]、3 / 3 → 沒有差別。發票上各集成 39.6–42.4%。
+- [fix] 4-bit VLM 與 C4 同時跑：GPU 16 GB 用滿 → Windows 溢到系統記憶體，兩邊都慢 4 倍以上（C4 一輪 944 s、VLM 一份 XFUND 5–9 分鐘）
+  → 停 VLM（每份存檔、可續跑），C4 單獨跑完再接著跑 VLM（queue_vlm3.sh）。單獨時 4-bit VLM 一份 XFUND 45–107 s。
+- [done] 4-bit VLM XFUND 前 20 份（檔名排序，同指南）：嚴格 51.2 / 41.1 / **45.6**、寬鬆 51.7、553 組（指南 61.3 / 44.6 / 51.6、58.2）→ −6.0，超出 ±3。
+  同 20 份的其他系統都與指南相符：現行 28.1（28.1）、C2+ser 50.4（49.8）、D 52.5（52.7）、D′ 49.7（49.7）。
+  D − VLM 4-bit +6.9 [−6.3, +22.7]（指南 +1.1 [−10.4, +14.6]）→ 結論相同：沒有可分辨的差別；現行 − VLM −17.4 [−29.2, −4.8]（−23.5）。
+  檢查：不是解析的問題（沒有截斷；寬鬆解析 553 組、嚴格 542 組，3 頁不是合法 JSON 也救回）→ VLM 本身的輸出不同（量化 kernel、硬體、線性注意力的參考實作）。
+- [done] bf16 VLM（Qwen3.5-4B，GPU 8.46 GB）：發票 KV 31.9%（精確率 75.0%）、XFUND 50 份嚴格 50.9%（P 61.6 / R 43.4）。
+  主要比較 4：XFUND D − VLM bf16 +2.4 [−3.7, +8.7]（沒有差別）；發票 rules+D′ − VLM bf16 +9.5 [+3.2, +20.0]、13 / 4（有差）。
+- [done] 最後計分：score_all.json（10 個模型、10 組集成、2 個 VLM）、gold_stats.json、e2e_stats.json、summary30r.json（table30r.py）。
+- [done] 169 簡報重建 303 頁（第 25 節 Phase 30R 11 頁、總結第 26 節）、validate 通過；新頁逐頁看過（VLM 50 份那欄 4-bit 只跑 20 份 → 不填；逐份圖只放 3 個系統；
+  「預期 vs 實際」改成 9 項中 6 項符合）。README 加 Phase 30R 一段；research_notes、findings §2z ②③。
+
+## 2026-12-19 Phase 32（使用者：PaddleOCR 更新與評估、部署最好的組合、全部資料集訓練）
+- [plan] task_plan.md 170–181；findings §3a。GPU 在（RTX 5060 Ti，0 MiB 使用中）、18 個邏輯 CPU、RAM 31.5 GB、D: 920 GB 可用。
+- [done] 套件現況：paddleocr / paddlex 3.8.0 有新版；逐檔比對 → 傳統 OCR 的程式沒變（新增 PaddleOCR-VL-1.8、PP-DocLayoutV4）。PP-OCRv6 medium 已是最大。
+- [done] 「最好的組合」= E4full[rules+D4]（發票與 D′ 相同、XFUND +3.0）→ 部署 D4。
+- [done] 170 升級：dev 環境、部署包 py312 / py312gpu（uv、--no-deps；不降 opencv 5.1）、四個需求檔 → paddleocr / paddlex 3.8.0。
+  回歸 13 頁（發票、師大、CORD、WildReceipt、SROIE、XFUND）：3.7.2 vs 3.8.0 的 OCR 行（框 ＋ 文字 ＋ 分數）**逐字相同**；部署包 py312 = 開發環境（13 / 13）；
+  py312gpu（Paddle GPU）文字 13 / 13 相同、框或順序 4 / 13 有小差、快 4.6 倍（17 s vs 79 s）。
+- [done] 172 部署 D4：output/E4_constraint_solver/kv_neural_D4（C4 / B2 fp32 safetensors、逐位元同 30R 的 best.pt、manifest ＋ 模型卡、非商業）；
+  webapp/kv_neural.py（推論 ＋ 集成 ＋ rules+D4 補配對）、kv_neural_worker.py（沒有 torch 的程序用）、third_party/geolayoutlm（Apache-2.0，與上游逐字相同）；
+  runner：每頁算一次（E1 / E4 路徑；release_engine 一起放掉；torch_before_paddle 也涵蓋 D4）；schema：kv_out 的梯度提升樹配對換成 D4 補的配對（固定欄位不動）；
+  網頁的配對方式標籤加 neural / learned / checkbox / type。
+- [done] 173a 移植等價（verify_d4_port.py，30R 的 19 份發票 23 頁、同一份 OCR 與 PNG）：GPU bf16 → 段落 23 / 23、B2 候選逐位元相同、
+  C4 候選最大差 0.004、**解碼後的配對 628 / 628 完全相同（23 / 23 頁）**。CPU fp32 → 593 / 628 相同（RFE 只精修 ≥ 0.5 的配對，數值差會跨門檻）
+  → 加 KV_NEURAL_CPU_BF16 選項（待測）。
+- [done] 174 manifest32：13 個資料集 / 語言，train 4,699 / val 481 / test 1,630；去重 185 張（dHash 候選 ＋ 寬 512 px 筆畫差 < 1%；
+  第一版的 64 位元 dHash 把同版型的不同文件也當重複 → 改）；CORD 三個切分各自從 00000 編號 → id 加切分前綴。XFUND 其他 6 語的影像下載（gh release）。
+- [run] 175 OCR：train / val 5,180 張（py312gpu、約 1.4 s / 張）；test 1,630 張（CPU、e1 模式，先停、之後續跑）。
+- [done] 176（部分）gt32.py（統一的實體 / 欄位表 29 類 / 連結 / 品項列）、align32.py（GT → OCR 段落；一頁多張切開的頁面重算範圍；
+  OCR 框比 GT 緊框大的情況）。XFUND val 的覆蓋率：實體 89–97%、連結 84–96%、段落有標籤 93–99%。
+- [prereg] 177 PROTOCOL7.md（sha256 04c405c3…）：M1（LiLT 多工）、M2（GeoLayoutLM）、NEW = ENS(M1+M2)+ser、NEW+typed；主要比較 3 個；部署規則。
+- [done] 173 系統層級（score_sys_inv.py）：開發環境 KV_NEURAL 0 → 1：E4full KV 29.0 → 40.9%（+12.0 [+4.2, +16.4]、75 / 1、9 / 0 份）、
+  與 30R 離線的 41.3% 逐項 616 / 618 相同；固定欄位 23 / 23 頁不變；GPU 每頁 0.18 s。部署包 GPU 模式（py312gpu ＋ worker py312）：29.0 → 40.9%（同）、
+  每頁 0.21 s。deploy/make_bundle.py --no-runtime；webapp/README、output/README（＋ make_output.py 的範本）加 Phase 32；output/README 的「沒有任何類神經網路
+  是本專案訓練的」改成列出例外（LiLT 店名、D4）。CPU bf16（想更接近 GPU）太慢 → 拿掉這個選項，CPU 維持 fp32。
+- [done] 171a 準備：PaddleOCR-VL-1.8 的管線要 paddlex[ocr] 的額外套件 → 裝在 D:\p32\vl18\site（不改部署包的 runtime）；
+  Hugging Face 的 Xet 大檔下載又停住 → ModelScope 分段（sha256 與 HF 相同，dl_vl18.py）。VL 管線一跑就把 GPU 16 GB 佔滿 → 剩下兩組排到訓練之後。
+- [fix] align32 的 FATURA 連結：同一區域裡每個 key 連到每個值（Tel: → 買方名字…，42,510 個連結）→ 改成「key → 自己那一行的值；
+  區域的標籤 key → 下面沒有 key 的值行」；買方區域的 Tel / Email / Site → buyer.other。重新對齊 train / val。
+- [done] 訓練前的覆蓋率（train ＋ val，修正前）：XFUND 實體 89–95% / 連結 84–93%、FUNSD 87 / 84%、CORD 85 / 89%、WildReceipt 85 / 84%、
+  SROIE 行 95%、FATURA 區域 97%、增值税发票 86 / 85%。
+- [run] queue3：（等 inv 的 VL ＋ 重新對齊）→ test OCR 續跑 → M1 → M2 → VL 剩下的兩組。
+- [done] 171b 文件前處理 A/B（112 張照片、4,370 個 GT 值）：文件方向 −23、UVDoc +40 / −103、文字行方向 +1 / −86、全開 +37 / −135 → 都不加。
+- [done] 173 沒有 GPU（CPU fp32）的 D4：19 份發票 E4full KV 40.6%（GPU 41.3%，614 / 618 項相同）。
+- [fix] 部署：kv_neural_worker 的生命週期 —— run_unseen 結束時沒有關 worker → 留在 GPU（5 GB）；ctl.py stop 也清 8003、server_ctl.ps1 也關 kv_neural_worker；
+  部署包重新同步。test OCR 本來用網頁的 E1（會載入 D4）→ 改 KV_NEURAL=0 重跑；之後改成只要行的模式（eval32 只用段落），快 3–5 倍。
+- [run] M1 第 1 輪（4,195 份 / 輪，約 0.4 s / 份）；VL-1.8：管線的 VL 辨識批次預設 −1（整頁一起）→ 16 GB 佔滿 → 改 8、排到訓練之後；queue4 = test（只跑一次）。
+- [note] 事後的診斷（val，不是主要比較）：部署中的 C4 在同一份 val（OCR 段落、遮罩內、不看角色）的連結 F1：XFUND 0.62–0.89（ja–pt 的 val 是 C4 訓練過的 XFUND train 文件 → 偏高；
+  zh 的 val = 30R 的 dev、C4 沒訓練過 → 0.62）、FUNSD 0.66（沒看過）、CORD 0.40、FATURA 0.84、增值税发票 0.78、WildReceipt 0.31。
+  M1 第 2 輪：XFUND 0.34–0.46、FUNSD 0.37、CORD 0.91、FATURA 0.99、增值税发票 0.91、WildReceipt 0.50 → 收據 / 發票遠勝、表單還落後（每輪 XFUND 只佔約 1 / 4）。
+  主要比較 1 的 10 個資料集有 8 個是表單（XFUND 7 ＋ FUNSD）→ 結果取決於 M1 在表單上能不能追上。
+- [done] 173（描述）台灣開發集（Phase 23 的 24 份，規則看過）：D4 關 → 開 key → value 對 369 → 369（+0 / −0）、配對 314 → 415、精確率 72.0 → 61.4%（−10.5 [−17.7, −4.0]）。
+- [wip] 181 簡報：build_phase32.py（第 26 節 12 頁 ＋ 總結第 27 節的預期 / 結論 / 限制 / 下一步；第 26 節原本的總結改 27）、refs 126（PaddleOCR-VL-1.8）、
+  時間線 22 格、取捨表加 Phase 32；試建 318 頁、套件 / 前處理 / 部署 / 資料 / PROTOCOL7 / 時間線 / 取捨表逐頁看過（修：CPU 分數讀錯層、標題）。訓練與 test 的頁等結果。
+- [done] 178 M1（LiLT 多工，8 輪，10,058 s、峰值 4.71 GB）：val 選擇指標 0.382 → 0.642 → 0.690 → 0.721 → 0.743 → 0.775 → 0.782 → **0.788**（第 8 輪）；
+  第 8 輪 val：XFUND 連結 0.51–0.70、FUNSD 0.56、CORD 0.96、FATURA 1.00、WildReceipt 0.77；欄位 CORD 0.97、FATURA 0.97 …（D:/p32/logs/M1_final_val.txt）。
+  D4 的 C4 / B2 test 預測先做（D4 早就凍結；分數等 M1 / M2 都凍結才算）。M2 接著訓練（queue3），之後 queue5 做 test。
+- [done] 178 M2（GeoLayoutLM-large，6 輪，5,466 s、峰值 4.94 GB）：val 選擇指標 0.401 → 0.490 → 0.507 → 0.537 → 0.551 → **0.574**（第 6 輪）；
+  第 6 輪 val 連結：XFUND 0.35–0.50、FUNSD 0.48、CORD 0.91、FATURA 0.97、增值税发票 1.00、WildReceipt 0.52 → 表單上遠低於 M1（bert-base-uncased 詞表，非英文大多 [UNK]）。
+- [done] 171d 印章文字辨識：台灣 24 份的章 / 簽名類 31 個值 15 → 15（預設、整頁兩種都沒有多讀到）→ 不加。表格辨識沒有做（要接進品項邏輯才能公平量）。
+- [run] VL-1.8（批次 8）：台灣 24 份每份 6–16 s；接著 XFUND-zh 50 份 → queue5（M1 / M2 的 test 預測 → 計分 → VL 的發票 19 份）。
+- [done] 179 test（只跑一次）：主要比較 1 NEW − D4 +3.5 [+2.7, +4.4]（CORD +39.8、表單 D4 稍好）；2 發票 +3.1 [−2.8, +6.6]；3 typed +0.5 [0.0, +1.7]。
+  → 依 PROTOCOL7：部署 NEW（取代 D4），typed 不開。30R 的計分器交叉檢查：E4full[rules+NEW] 44.3%、XFUND-zh NEW 52.2 / D4 54.6（與 test 相同）。
+- [done] 180 部署 NEW：export_new.py（kv_neural_NEW；D4 的 manifest 補 c_model / b_model）；kv_neural 依 manifest 載入、KV_NEURAL_MODEL=auto / NEW / D4；
+  runner 的計時標籤、網頁的配對方式標籤改成不寫死 D4。驗證：GPU 641 / 641 配對相同；網頁 19 份發票 44.3%（關 29.0、D4 40.9），與離線逐項 618 / 618 相同；
+  部署包 worker 634 / 641、每頁 0.29 s；部署包重新同步。
+- [done] 171a VL-1.8：單獨讀得比 PP-OCRv6 少（發票 65.3 vs 81.7、台灣 64.9 vs 68.4、XFUND-zh 86.9 vs 90.0%）；聯集 +5–6 點；每份 15–27 s → 不放進預設管線。
+- [run] 台灣開發集（Phase 23 的 24 份）用 NEW 跑一次（描述）。
+- [done] 台灣開發集（描述）用 NEW：KV 不變、配對精確率 72.0 → 60.0%（D4 61.4%，NEW − D4 −1.5 [−3.9, +1.6]）。
+- [done] 181 簡報重建 318 頁（第 26 節 Phase 32、總結第 27 節；一頁摘要改用 Phase 32 的數字：19 份發票 29.0 → 44.3%、連結 +3.5、CORD 69.2%、3.8.0）；
+  validate 通過；改過的頁逐頁看過（修：分節頁的目錄超出頁面、部署流程圖寫死 D4、時間線的說明換行壓到頁碼、取捨表與預期表加 NEW）。
+  webapp / output 的 README、make_output.py 範本、專案 README、findings §3a、research_notes 都更新；部署包重新同步。沒有 commit / push。
+- [done] 修正 start.bat（2026-12-19）：原因是我先前用 Python 改 webapp/server_ctl.ps1（加停 kv_neural worker）時把 UTF-8 BOM 拿掉了，
+  Windows PowerShell 5.1 把中文當 cp950 讀 → 第 81、117 行語法錯誤 → start.bat / stop.bat 都失敗。補回 BOM（解析 0 錯誤）。
+  另外 start.bat / stop.bat 的 timeout 改用 %SystemRoot%\System32\timeout.exe 並以 exit /b 0 結尾（PATH 上的 Git timeout 參數不同、沒有主控台時 timeout.exe 會失敗）。
+  驗證：start → health → 送一份工作（NEW on cuda，22 個 neural 配對）→ stop，兩支 exit 0，GPU 0 MiB。
+- [done] Phase 32b（2026-12-19）：setup.bat 之後仍是 CPU 模式 → 根目錄 setup.bat 只建 webapp\.venv（CPU 版 PaddleOCR ＋ CUDA torch），
+  server_ctl.ps1 只認 %LOCALAPPDATA%\ocr-experiment\py312gpu → 改成沒有時用 output\runtime\py312gpu ＋ webapp\.venv（torch worker）；黃字提示改正。
+  連結器 worker 在 .venv 載入失敗（No module named 'timm'：requirements.txt 漏了 NEW 的 M2 需要的 timm）→ 根目錄與 webapp 的 requirements.txt 加 timm==1.0.31、.venv 補裝（--no-deps，torch 仍是 cu130）。
+  E4 的連結器固定 NEW（KV_NEURAL_MODEL 預設 NEW，不再自動退回 D4）；runner 註解、README、findings、模型卡更新。
+  使用者中途要求「固定核銷欄位全部移除、只用 key → value」，隨即改口「核銷固定欄位保留」→ 沒有改。
+  驗證（GPU 模式、output\runtime\py312gpu ＋ .venv worker）：zh_val_0 → NEW on cuda 29 對、schema 30 對（22 neural，與 CPU 模式相同）；
+  第一頁 42 s（含 worker 啟動與載入 18 s）、第二頁連結器 0.76 s（87 對）；部署包同步（make_bundle --no-runtime --no-torch-wheel）。
+- [done] 187 同步（使用者要求「同步更新到 GitHub 和 Huggingface」，2026-12-19）：公開前掃描（新增行 ＋ 71 個新檔 ＋ HF 文字檔）：email / 手機 / 身分證 / 發票號碼 / 統編 / 帳號名稱 / 權杖 0；
+  私人 GT（59 個檔、5,577 個值）逐字比對 → 只有通用詞、公開機構名稱，與 Phase 22 已公開的檢驗公司電話；使用者車票的日期 / 時刻 / 票價 / 刷卡序號（transit_kb.py、build_phase23.py 的例子）改成 hh:mm / NT$xxx / nnnn / YYYY/MM/DD。
+  setup.bat（14:13）用 hf download 把 HF 的 E4 下載進 output/E4_constraint_solver → README.md 被模型卡覆蓋（從模型卡的「部署包說明」還原）、多了 .cache / webapp_data / .gitattributes
+  → make_hf_release.py 跳過它們、排除 kv_neural_D4（固定 NEW）、E4 模型卡加 kv_neural_NEW 一節（CC BY-NC-SA 4.0、非商業、訓練資料、使用者單據只當測試）。
+  HF 逐檔比對：E1 / E1b / E2 / E3 / E5 / E6 完全相同（不上傳）；E4 新增 kv_neural_NEW 11 檔（2.7 GB）＋ 模型卡。

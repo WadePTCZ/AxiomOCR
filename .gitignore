@@ -108,7 +108,13 @@ webapp/data/kv_linker.grid.json
 !phase18_results/convert_onnx.md
 phase21_results/frozen/
 phase22_results/frozen/
+phase23_results/frozen/
 !phase22_results/commons_test2/PROTOCOL2.md
+!phase23_results/unseen/PROTOCOL3.md
+!phase23_results/unseen/PROTOCOL4.md
+!phase30r_results/PROTOCOL5.md
+!phase30r_results/PROTOCOL6.md
+!phase32_results/PROTOCOL7.md
 
 # ---- 簡報：只留產生簡報的程式 ----
 presentation/figs/

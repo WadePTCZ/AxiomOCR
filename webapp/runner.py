@@ -21,6 +21,8 @@ from fusion import (clean_vlm, strip_neighbors, decide, gap_units, md_units, key
 from ocr_core import fmt_ok
 from knowledge import apply_knowledge, fix_street
 from schema import extract_schema
+from line_form import reform_lines
+from doc_split import split_regions
 from ring_stamp import read_rings, paddle_ocr_fn
 
 
@@ -33,8 +35,18 @@ def torch_available() -> bool:
 def torch_before_paddle():
     """[Phase 20] LiLT 店名（seller_rank）要用 torch：paddle 內附的舊版 libiomp5md.dll 先載入時，之後 import torch 會失敗
     （WinError 127，torch\\lib\\shm.dll）→ LiLT 退回梯度提升樹。先 import torch 再載入 PaddleOCR 就沒問題（部署包的 py312 驗證過）。
-    只在會用到 LiLT（SELLER_MODEL=lilt、模型資料夾在、這個環境有 torch）時做；GPU 版 PaddleOCR 的環境沒有 torch → 梯度提升樹。"""
-    if os.environ.get("SELLER_MODEL", "lilt") != "lilt" or not torch_available():
+    只在會用到 LiLT（SELLER_MODEL=lilt、模型資料夾在、這個環境有 torch）時做；GPU 版 PaddleOCR 的環境沒有 torch → 梯度提升樹。
+    [Phase 32] key → value 連結器 D4（kv_neural）同程序執行時也要先 import torch。"""
+    if not torch_available():
+        return
+    try:
+        import kv_neural
+        if kv_neural.enabled() and not kv_neural.use_worker():
+            import torch  # noqa: F401
+            return
+    except Exception:                                     # noqa: BLE001
+        pass
+    if os.environ.get("SELLER_MODEL", "lilt") != "lilt":
         return
     try:
         import seller_rank
@@ -382,6 +394,11 @@ class Pipeline:
             seller_rank.release_lilt()
         except Exception:                                 # noqa: BLE001
             pass
+        try:                                              # [Phase 32] key → value 連結器 D4（約 2.7 GB；worker 模式就關掉程序）
+            import kv_neural
+            kv_neural.release()
+        except Exception:                                 # noqa: BLE001
+            pass
         import gc
         gc.collect()
         if gpu:
@@ -521,8 +538,29 @@ class Pipeline:
         add_conf(res)
         _attach_schema(res, "E6")
 
+    def process_image(self, img: np.ndarray, use_decider: bool, progress: Callable[[str], None],
+                      gt: Optional[Dict[str, Any]] = None, plan: Optional[Dict[str, Any]] = None):
+        """[Phase 23] 一張影像 → 一份或好幾份單據（doc_split：4 張車票、2 張收據拍在同一張照片）→ [(影像, 結果, 裁切), …]。
+        先跑 E1 ＋ 行重組；切成好幾份時，每一份的影像（放大過的頁面就從放大的頁面裁）各自跑後面的管線，
+        E1 沿用整張影像的行（平移到裁切的座標）：在小圖上重新偵測，邊緣的字會不一樣（第二批 s4_055：「台灣高鐵」→「台灣高」→ 類別錯）。"""
+        res, crops = self.process_page(img, use_decider, progress, gt=gt, plan=plan, split=True)
+        if not res.get("split"):
+            return [(img, res, crops)]
+        big, regs = res["split_img"], res["split"]
+        out = []
+        for k, (x0, y0, x1, y1) in enumerate(regs):
+            sub = big[y0:y1, x0:x1].copy()
+            progress(f"一張影像裡有 {len(regs)} 份單據：第 {k + 1} 份")
+            mine = [([[p[0] - x0, p[1] - y0] for p in poly], t, sc) for poly, t, sc in res["split_lines"]
+                    if x0 <= sum(p[0] for p in poly) / len(poly) < x1 and y0 <= sum(p[1] for p in poly) / len(poly) < y1]
+            r, c = self.process_page(sub, use_decider, progress, gt=None, plan=plan, e1_lines=mine)
+            r["summary"]["doc_split"] = {"index": k + 1, "of": len(regs), "box": [x0, y0, x1, y1], "source_upscale": res.get("upscale", 1)}
+            out.append((sub, r, c))
+        return out
+
     def process_page(self, img: np.ndarray, use_decider: bool, progress: Callable[[str], None],
-                     gt: Optional[Dict[str, Any]] = None, plan: Optional[Dict[str, Any]] = None):
+                     gt: Optional[Dict[str, Any]] = None, plan: Optional[Dict[str, Any]] = None, split: bool = False,
+                     e1_lines: Optional[List[Any]] = None):
         """plan（[Phase 16] 網頁可以選要跑哪些方法 / 模組；None = 全部，與以前相同）：
         upto = "E1"（只有整頁 OCR，最快）| "E1b"（版面分析 ＋ 每個欄位只讀原圖一次）| "E4"（E1–E4 全部；E2–E4 的成本相同）；
         ring / rec2 / kb / kie = 環狀章展開、第二辨識模型、知識層 K1–K9、國外欄位角色排序器。"""
@@ -532,12 +570,20 @@ class Pipeline:
         eng = self.engine
         t = time.perf_counter()
         progress(f"E1：PaddleOCR 整頁偵測 + 辨識（{eng.device}）")
-        lines = [(poly, to_trad(text), sc) for poly, text, sc in eng.page_ocr(img)]     # [webapp] 簡體 → 繁體
-        upk = upscale_factor(lines, img.shape)           # [Phase 21 ③] 字太小 → 整頁放大後重跑 E1，後面全部用放大的頁面
+        if e1_lines is not None:                         # [Phase 23] 一圖多張切開後：沿用整張影像的 E1 行（已平移、已行重組、已放大）
+            lines, upk = list(e1_lines), 1
+        else:
+            lines = [(poly, to_trad(text), sc) for poly, text, sc in eng.page_ocr(img)]     # [webapp] 簡體 → 繁體
+            upk = upscale_factor(lines, img.shape)       # [Phase 21 ③] 字太小 → 整頁放大後重跑 E1，後面全部用放大的頁面
         if upk > 1:
             img = upscale_image(img, upk)
             lines = [(poly, to_trad(text), sc) for poly, text, sc in eng.page_ocr(img)]
         timing["E1 整頁 OCR"] = time.perf_counter() - t
+        lines, lf_log = reform_lines(lines)              # [Phase 23] 行重組：跨列直框拆開、字距拆開的標籤併成一行（line_form.py）
+        if split:                                        # [Phase 23] 一張影像裡有好幾份同類單據 → 交給 process_image 分開跑
+            regs = split_regions(lines, img.shape)
+            if len(regs) > 1:
+                return {"split": regs, "split_img": img, "split_lines": lines, "upscale": upk if upk > 1 else None}, None
         t = time.perf_counter()
         try:                                             # [Phase 14] 電子發票證明聯 QR Code：確定性的真值（財政部規格 1.9）
             from einvoice_qr import read_einvoice
@@ -549,6 +595,8 @@ class Pipeline:
             res = self._lines_only(img, lines, timing, qr, plan, eng)
             if upk > 1:
                 res["upscale"] = upk
+            if lf_log:
+                res["summary"]["line_form"] = lf_log
             return res, {}
         single = plan["upto"] == "E1b"                   # E1b：每個欄位只讀原圖一次（省掉另外 3 條 TTA 軌與第二辨識模型）
 
@@ -741,6 +789,8 @@ class Pipeline:
             f["gate"] = g
 
         result = self._assemble(img, lines, lay, fields, n_rows, use_decider, timing, gt, fixed, qr, plan, progress)
+        if lf_log:
+            result["summary"]["line_form"] = lf_log
         if upk > 1:
             result["upscale"] = upk                      # 呼叫端（網頁的 E5 / E6）要用 upscale_image(原圖, upk) 這張圖
         crops_png = {fi: [_png(im) for im in f["_imgs"]] for fi, f in enumerate(fields)}
@@ -766,6 +816,7 @@ class Pipeline:
         if eng is not None:
             _key_alts(eng, img, res)
         _checkboxes(img, res)
+        _kv_neural(img, res)                                 # [Phase 32] rules+NEW
         add_conf(res)
         _attach_schema(res, "E1")
         return res
@@ -822,6 +873,7 @@ class Pipeline:
             res["einvoice_qr"] = qr
         _key_alts(self.engine, img, res)
         _checkboxes(img, res)
+        _kv_neural(img, res)                                 # [Phase 32] rules+NEW（每頁算一次；之後 E5 / E6 重算 schema 時沿用）
         summary["plan"] = plan                               # [Phase 16] 這份文件實際跑了哪些方法 / 模組（網頁依此顯示分頁）
         # 領域知識層（Phase 12，零 VLM / 零 LLM）：固定字詞、日期文法、標籤無關的算術、統編查財政部營業登記、已知買受人
         if plan["kb"] and plan["upto"] == "E4":               # 知識層是 E4 的一部分（E4K）；只跑到 E1b 或網頁關掉時不套用
@@ -949,6 +1001,21 @@ def _checkboxes(img, res) -> None:
     if cbs:
         res["checkboxes"] = cbs
     res["summary"]["timing"]["勾選框"] = round(time.perf_counter() - t, 3)
+
+
+def _kv_neural(img, res) -> None:
+    """[Phase 32] 學習的 key → value 連結器（kv_neural.py；預設 NEW = ENS(M1+M2)+ser，KV_NEURAL_MODEL=D4 可切回 Phase 30R 的 D4）→ res["kv_neural"]；
+    schema 用它取代梯度提升樹連結器（規則的配對先放、模型只補規則沒用到的 key / 值）。KV_NEURAL=0 關閉；失敗不影響其他結果。"""
+    t = time.perf_counter()
+    try:
+        import kv_neural
+        out = kv_neural.page_pairs(res["lines"], res["width"], res["height"], img)
+    except Exception as e:                               # noqa: BLE001
+        res["summary"]["kv_neural_error"] = f"{type(e).__name__}: {e}"[:300]
+        return
+    if out is not None:
+        res["kv_neural"] = out
+        res["summary"]["timing"][f"key → value 連結器（{out.get('model', '')}）"] = round(time.perf_counter() - t, 3)
 
 
 def upscale_factor(lines, shape) -> float:

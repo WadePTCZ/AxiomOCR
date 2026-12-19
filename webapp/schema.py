@@ -74,10 +74,12 @@ R_NOT_ISSUE_DATE = re.compile(r"交\s*貨|到\s*期|截\s*止|DUE|DELIVERY|EXPIR
 # 阿拉伯數字的兩個月份之間一定要有分隔（否則「100年12月」會被當成 1–2 月）
 R_PERIOD = re.compile(r"([〇○零一二三四五六七八九十\d]{2,3})\s*年\s*(?:(\d{1,2})\s*[、,，\-~]\s*(\d{1,2})|"
                       r"([一二三四五六七八九十]{1,2})\s*[、,，\-~]?\s*([一二三四五六七八九十]{1,2}))\s*月\s*份?")
-R_PHONE_LAB = re.compile(r"(?:TEL|電\s*話|☎|PHONE|手\s*機|行\s*動)\s*[:：.]?\s*(\(?\d{2,4}\)?[\s\-]?\d{3,4}[\s\-]?\d{3,4})", re.I)
+# [Phase 23] 電話後面的號碼範圍 / 分機（「(03)5545022~7」「#123」「轉 123」）是電話的一部分（環境檢驗報告的 GT 照印）
+_PH_EXT = r"(?:\s*[~～]\s*\d{1,2}(?!\d)|\s*(?:#|轉|分機|ext\.?)\s*\d{1,5})?"
+R_PHONE_LAB = re.compile(r"(?:TEL|電\s*話|☎|PHONE|手\s*機|行\s*動)\s*[:：.]?\s*(\(?\d{2,4}\)?[\s\-]?\d{3,4}[\s\-]?\d{3,4}" + _PH_EXT + ")", re.I)
 # 沒有標籤的電話要有分隔（「02-2740-7000」「(02)2740-7000」）或是手機 09xx：連續 8 碼「03735202」是統編，不是電話
-R_PHONE_BARE = re.compile(r"(?<!\d)(\(0\d{1,2}\)\s?\d{3,4}[\-\s]?\d{3,4}|0\d{1,2}[\-\s]\d{3,4}[\-\s]?\d{3,4}|"
-                          r"09\d{2}[\-\s]?\d{3}[\-\s]?\d{3})(?!\d)")
+R_PHONE_BARE = re.compile(r"(?<!\d)((?:\(0\d{1,2}\)\s?\d{3,4}[\-\s]?\d{3,4}|0\d{1,2}[\-\s]\d{3,4}[\-\s]?\d{3,4}|"
+                          r"09\d{2}[\-\s]?\d{3}[\-\s]?\d{3})(?!\d)" + _PH_EXT + ")")
 R_PHONE = re.compile(R_PHONE_LAB.pattern + "|" + R_PHONE_BARE.pattern, re.I)
 R_SERVICE = re.compile(r"0800|免付費|申訴|專線|客服|檢舉|服務|FAX|傳\s*真", re.I)
 R_ADDR = re.compile(r"[縣市].{0,8}[區鄉鎮市]?.{0,12}[路街道].{0,10}號|[路街].{0,6}[段巷弄]?.{0,8}號", re.S)
@@ -700,6 +702,18 @@ def find_buyer(res, s, cands, tids):
     return None
 
 
+def _buyer_block(res, c) -> bool:
+    """[Phase 23] 統一發票表頭的買受人區塊（「買受人：」「統一編號：」「地址：」直排，或「營利事業統一編號」「買受人名稱」同一列）：
+    印了「地址」標籤、而且上方 4.5 個字高內、水平距離 3 個字高內有「買受人」標籤 → 這是買受人的地址，不是賣方的
+    （行重組把「地」「址」併成一行之後，這一行才像有標籤的地址；Commons 第二批 s2_016 的賣方地址因此被換成買受人地址）。"""
+    box = c.get("box")
+    if not box or not R_ADDR_LABEL.match(c["n"]):
+        return False
+    h = max(1, box[3] - box[1])
+    return any(re.match(r"\s*買\s*受\s*人", nfkc(ln.get("text") or "")) and ln["box"][0] <= box[2] + 3 * h and ln["box"][2] >= box[0] - 3 * h
+               and -0.5 * h <= box[1] - ln["box"][3] <= 4.5 * h for ln in res.get("lines") or [] if ln.get("box"))
+
+
 def find_addr(res, s, cands, seller_slot, tids):
     for c in cands:
         if c["kb"] == "registry_addr":
@@ -716,7 +730,7 @@ def find_addr(res, s, cands, seller_slot, tids):
             continue
         sc = 0.6 + (0.15 if c["group"] == "stamp" or c["red"] > 0.3 else 0) + (0.1 if sbox and near(c["box"], sbox, 4) else 0) + \
             (0.15 if R_CITY.search(t) else 0) + min(0.1, 0.005 * len(key_text(t)))
-        if BUYER_LABEL.match(c["n"]) or re.search(r"買\s*受\s*人", context(res, c)):
+        if BUYER_LABEL.match(c["n"]) or re.search(r"買\s*受\s*人", context(res, c)) or _buyer_block(res, c):
             sc -= 0.4
         if best is None or sc > best[0]:
             best = (sc, clean_text(t), c)
@@ -1084,6 +1098,7 @@ def extract_schema(res: Dict[str, Any], s: str) -> Dict[str, Any]:
               category=category)
     if category == "交通票證":                           # [Phase 20] 車票：業者名稱、無 key 的站名 / 票價 / 座位 / 票號
         _apply_transport(res, slots, kvp, want)
+        _apply_transit_kb(res, slots, kvp, want, doc_type)   # [Phase 23] 沒有 key 的值依內容判型 → 補配對；高鐵票的業者
     if foreign:                                          # [Phase 19] 國外單據的店名：行排序器
         _apply_seller_ranker(res, slots, kvp)
         _apply_addr_ranker(res, slots, kvp, want)        # [Phase 20] 地址：規則沒找到時用地址行排序器
@@ -1208,6 +1223,9 @@ def extract_schema(res: Dict[str, Any], s: str) -> Dict[str, Any]:
     kv_out = [{"key": p["key"], "value": p["value"], "slot": p["slot"], "how": p["how"], "score": p["score"],
                "key_box": [int(v) for v in p["key_box"]], "value_box": [int(v) for v in p["value_box"]] if p["value_box"] else None}
               for p in kvp]
+    if isinstance(res.get("kv_neural"), dict):            # [Phase 32] rules+X：梯度提升樹的配對換成學習的連結器補的配對（kv_neural.fill；
+        from kv_neural import fill                        #   固定欄位不變——補的配對 slot = other，在這之前的欄位邏輯都沒有改）
+        kv_out = fill(kv_out, res["kv_neural"])
     return _jsonable({"category": category, "doc_type": doc_type, "system": s, "slots": out_slots, "items": items_out,
                       "checks": checks, "missing": missing, "issues": len(issues), "text": text, "template": tmpl, "pairs": kv_out})
 
@@ -1431,6 +1449,19 @@ def _apply_transport(res, slots, kvp, want):
             if d:
                 put("date", d[0], p.get("value_box"), f"乘車日期（「{p['key']}」）", 0.9)
                 break
+
+
+def _apply_transit_kb(res, slots, kvp, want, doc_type):
+    """[Phase 23] transit_kb.py：英文站名、到站時間、票種、付款方式、車廂、有效期限、發行日期、訂位代號 → 配對（how = "type"，
+    值已經是某一組配對的值就不重複補）；高鐵票面沒有業者名稱、賣方又不是業者 → 賣方 = 台灣高鐵。TRANSIT_KB=0 關閉。"""
+    from transit_kb import typed_pairs, thsr_operator
+    have = {nfkc(str(p.get("value") or "")).replace(" ", "") for p in kvp}
+    for p in typed_pairs(res, slots, doc_type):
+        if p["value"].replace(" ", "") not in have:
+            kvp.append(p)
+            have.add(p["value"].replace(" ", ""))
+    if "seller" in want and thsr_operator(res, doc_type) and not _OPERATOR.search(nfkc(str((slots.get("seller") or {}).get("value") or ""))):
+        slots["seller"] = _slot("台灣高鐵", None, "高鐵票面固定的字（車次 Train、標準廂、自由座車廂…）→ 業者", 0.8)
 
 
 def _anchor_items(res):

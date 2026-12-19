@@ -23,6 +23,12 @@ $DecWorker = Join-Path $Web 'decider_worker.py'       # [Phase 17] E5 決策模�
 $EnvDir = $(if ($env:OCR_ENV_DIR) { $env:OCR_ENV_DIR } else { Join-Path $env:LOCALAPPDATA 'ocr-experiment' })
 $PyCpu = Join-Path $EnvDir 'py312\Scripts\python.exe'
 $PyGpu = Join-Path $EnvDir 'py312gpu\Scripts\python.exe'
+# [Phase 32] 環境資料夾沒有時：GPU 版 PaddleOCR 改用部署包 output\runtime\py312gpu；torch worker 改用 setup.bat 建的 webapp\.venv（或 output\runtime\py312）
+$Runtime = Join-Path (Split-Path $Web -Parent) 'output\runtime'
+if (-not (Test-Path $PyGpu)) { $c = Join-Path $Runtime 'py312gpu\python.exe'; if (Test-Path $c) { $PyGpu = $c } }
+if (-not (Test-Path $PyCpu)) {
+    foreach ($c in @((Join-Path $Web '.venv\Scripts\python.exe'), (Join-Path $Runtime 'py312\python.exe'))) { if (Test-Path $c) { $PyCpu = $c; break } }
+}
 $PidFile = Join-Path $Web 'server.pid'
 $LogOut = Join-Path $Web 'server.log'
 $LogErr = Join-Path $Web 'server.err.log'
@@ -112,7 +118,7 @@ function Start-Server {
     } else {
         Remove-Item Env:VLM_MODE -ErrorAction SilentlyContinue
         if ($Cpu) { Write-Host "模式：CPU（-Cpu；單一程序，可用決策模型 E5）" }
-        elseif ($hasGpu) { Write-Host "偵測到 NVIDIA 顯示卡，但沒有 GPU 環境（$PyGpu）→ CPU 模式；執行 setup.bat 可以建立 GPU 環境" -ForegroundColor Yellow }
+        elseif ($hasGpu) { Write-Host "偵測到 NVIDIA 顯示卡，但沒有 GPU 環境（$PyGpu）→ CPU 模式（根目錄的 setup.bat 只裝 CPU 版 PaddleOCR；GPU 版要部署包的 output\runtime\py312gpu）" -ForegroundColor Yellow }
         else { Write-Host "沒有偵測到 NVIDIA 顯示卡 → CPU 模式（OpenVINO 加速，零 VLM 每頁約 10–40 秒；E6 不提供）" }
     }
     if (-not $py) {
@@ -181,6 +187,12 @@ function Stop-Server {
               Where-Object { $_.CommandLine -match $dpat } | ForEach-Object { [int]$_.ProcessId })
     foreach ($i in $dids) { & taskkill.exe /PID $i /T /F 2>$null | Out-Null }
     if ($dids.Count -gt 0) { Write-Host "決策模型 worker 已關閉（PID $($dids -join ', ')）。" }
+    # [Phase 32] key → value 連結器（NEW / D4）的 worker（命令列含 webapp\kv_neural_worker.py；只有網頁程序沒有 torch 時才會有）
+    $kpat = [regex]::Escape((Join-Path $Web 'kv_neural_worker.py'))
+    $kids = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" -ErrorAction SilentlyContinue |
+              Where-Object { $_.CommandLine -match $kpat } | ForEach-Object { [int]$_.ProcessId })
+    foreach ($i in $kids) { & taskkill.exe /PID $i /T /F 2>$null | Out-Null }
+    if ($kids.Count -gt 0) { Write-Host "key → value 連結器 worker 已關閉（PID $($kids -join ', ')）。" }
     $owner = Get-PortOwnerId
     if ($owner -and -not (Test-OurProcess $owner)) {
         $name = (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName

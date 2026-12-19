@@ -165,6 +165,30 @@ python build_registry.py BGMOPEN1.csv
 | E6 重複截斷 | `vlm_reader.py`：整頁轉錄尾端同一組 1–3 行重複 ≥ 8 次就停，重複 ≥ 4 次只留一組 | `VLM_REPEAT_MIN=4`（預設）/ `0` |
 | 結果 | 第二批測試集（37 張，凍結、只跑一次）：配對（嚴格）35.3% → 41.4%（+23 / −0，p = 2.4e-7）、核銷欄位 57.1% 不變；XFUND val 9.3 → 27.8%；決策模型（E5 / E6 / 使用者的設計）沒有可量測的效果 | — |
 
+## Phase 23（2026-12-17 ～ 12-18）：零 VLM、全部 key → value、沒看過的版型
+
+| 項目 | 做法 | 開關 / 預設 |
+|---|---|---|
+| 行重組 | `line_form.py`（E1 之後、所有階段之前）：橫書頁面上，直框的**每一個**字列右邊都有同列、同字高的橫行，而且「字 ＋ 那一行開頭的漢字」是詞庫的 key → 拆開、各自併到自己那一列（「電傳」＋「話：…」「真：…」→「電話：…」「傳真：…」）；1–3 個漢字的短框與右邊最近的框合起來是詞庫的 key 才併（「地」＋「址：」）。真的直書（邊註、章、窄格）不動 | `LINE_FORM=1`（預設）/ `0` |
+| key 候選字 | `key_fuzzy.annotate`：詞庫認得、但只是形近誤讀寫法的 key（「全額」）也存候選字 → 換成標準寫法 | — |
+| 一圖多張 | `doc_split.py` ＋ `Pipeline.process_image`：E1 行的空白溝（遞迴 XY-cut）＋ 兩邊相同的非數字文字、位移一致且等於兩段起點的距離（＋ 只有 2 種時兩邊都要有日期）→ 切成好幾份，每一份沿用整張的 E1 行、各自跑版面 / 配對 / 固定欄位；網頁與 `run_dev.py` 改用 `process_image`（一份 = 網頁上的一頁） | `DOC_SPLIT=1`（預設）/ `0` |
+| 交通票證 | `transit_kb.py`（`schema._apply_transit_kb`）：沒有印 key 的值依內容判型 → 配對（`how = "type"`）：英文站名（高鐵 / 台鐵官方拼法、在中文站名下方）、到站時間、票種 / 旅客別、付款方式（台鐵「刷 / 支{序號}」）、車廂、有效期限、發行日期、高鐵訂位代號；同一類 ≥ 3 種 = 勾選清單不補；高鐵票面沒有業者 → 台灣高鐵 | `TRANSIT_KB=1`（預設）/ `0` |
+| 電話 / 地址 | `schema.py`：電話保留號碼範圍 / 分機（「~7」「#12」「轉 123」）；「地址」標籤上方 4.5 字高內、水平 3 字高內有「買受人」→ 不當賣方地址 | — |
+| 偵測參數（量過、不改）| box_thresh 0.5（−5 組）、模型自帶 0.2 / 0.45 / 1.4（−24 組）、score_mode slow（−6 組）都比 0.3 / 0.6 / 1.5 / fast 差 | `OCR_DET_SCORE_MODE`（實驗用） |
+| 結果（開發集，看著它改的）| 使用者 GT 24 份：配對（寬鬆）60.9 → 75.6%（+72 / −0）、嚴格 55.1 → 68.9%、讀得到 87.7 → 88.1%、字元召回 93.0 → 93.3%；Commons 第二批回歸 +0 / −0 | — |
+| 結果（沒看過的單據，凍結後只跑一次）| XFUND 日 / 法 / 義 / 葡 val 200 份：嚴格配對 14.6% → 14.6%（+0 / −0）；Commons 第三批 39 份：38.9% → 38.9%、核銷欄位 55.8% 不變（+0 / −0）→ **開發集的增益沒有轉移**（車票判型在沒看過的車票上 47 組中 46 組正確，但這兩批的 GT 不算沒有 key 的值） | — |
+
+## Phase 32（2026-12-19）：學習的 key → value 連結器（固定用 NEW）、PaddleOCR 3.8.0
+
+| 項目 | 做法 | 開關 / 預設 |
+|---|---|---|
+| key → value 連結器 | `kv_neural.py`：每頁的 OCR 段落 → 兩個模型的配對機率平均 → 只留判成 key → 值的配對 → 每個值取最可能的 key（≥ 0.5）→ **規則的配對都保留、模型只補規則沒用到的 key / 值**（`how = "neural"`）；取代 Phase 22 的梯度提升樹（原本只在「其他」類）。固定欄位不動。**非商業**（訓練資料的授權） | `KV_NEURAL=1`（預設）/ `0`（退回梯度提升樹）；`KV_NEURAL_MODEL=NEW`（預設，固定；沒有 NEW 就不開連結器）/ `D4` / `auto`（NEW，沒有就 D4）；`KV_NEURAL_DEVICE=auto`（GPU 空的記憶體 ≥ 3.5 GB 才用 GPU）/ `cpu` / `cuda`；`KV_NEURAL_MODE=auto`（有 torch 就同程序，否則 worker）/ `inproc` / `worker`；`KV_NEURAL_PORT=8003`；`KV_NEURAL_DIR`（模型資料夾） |
+| NEW（固定） | `output/E4_constraint_solver/kv_neural_NEW/`：ENS(M1+M2)+ser —— M1 = LiLT 多工、M2 = GeoLayoutLM-large，用 13 個資料集的 OCR 段落訓練（PROTOCOL7，phase32_results/）。test：10 個完整標註資料集的連結平均 +3.5 [+2.7, +4.4]（vs D4；收據 / 發票大幅較好、XFUND 表單稍差） | — |
+| D4 | `output/E4_constraint_solver/kv_neural_D4/`：Phase 30R 的 ENS(C4+B2)+ser（XFUND 訓練）；只在本機部署包，Hugging Face 只放 NEW | `KV_NEURAL_MODEL=D4` |
+| worker | `kv_neural_worker.py`：部署包在 GPU 模式時網頁程序是 `runtime/py312gpu`（沒有 torch）→ 模型在另一個程序（`runtime/py312`，`VLM_PYTHON`），第一次用到才啟動；`release_engine` 與 stop 時關掉 | — |
+| 結果（使用者的 19 份發票，E4full KV） | 關 29.0% → D4 40.9% → **NEW 44.3%**（NEW − 關 +15.4 [+4.6, +21.4]、97 項變好 / 2 項變差）；固定欄位不變；GPU 上與評估過的模型逐對相同；每頁 GPU 約 0.2–0.3 s | — |
+| PaddleOCR | paddleocr / paddlex 3.7 → **3.8.0**（傳統 OCR 的程式沒變；13 頁回歸逐字相同）。PaddleOCR-VL-1.8、文件前處理、印章辨識評估過，都沒有放進管線（findings §3a） | — |
+
 ## 電子發票 QR Code（2026-11-28 新增，`einvoice_qr.py`）
 
 電子發票證明聯左方 QR Code（財政部規格 1.9 版）有字軌號碼、開立日期、隨機碼、銷售額、總計額（16 進位）、買方 / 賣方統編與品目。
@@ -246,6 +270,9 @@ E1–E5 的程式碼照抄自 Phase 5 的 cell（`ocr_core.py`），改動處都
 - `kv_link.py`：通用 key → value 配對（多語 key 詞庫 ＋ 幾何 ＋ 型別；零 VLM，Phase 19）
 - `seller_rank.py`：國外單據店名的行排序器（梯度提升樹；`data/seller_ranker.pkl`，Phase 19）；LiLT 店名行（`data/lilt_seller/`，Phase 20 預設）
 - `items_anchor.py`：沒有格線的明細，以金額為錨點組出品項（Phase 20）
+- `line_form.py`：E1 之後的行重組（跨列直框拆開、字距拆開的標籤併成一行；Phase 23）
+- `doc_split.py`：一張影像裡有好幾份同類單據 → 依 E1 行切開（Phase 23；`runner.Pipeline.process_image`）
+- `transit_kb.py`：交通票證沒有印 key 的值依內容判型（站名英文、票種、付款方式…；Phase 23）
 - `ctl.py`：部署包純 cmd 的 .bat 呼叫的輔助程式（只用標準函式庫）：`running` / `wait` / `status` / `stop`，印出中文狀態與區網網址（Phase 18）
 - `app.py`：FastAPI 伺服器、背景工作佇列（E6 時兩階段：全部頁面 E1–E5，再載入 OCRia-1 全部融合）
 - `runner.py`：一頁影像 → E1 → 版面分析 → E1b–E3 → E4（＋大寫 = 總計、收銀機算術、日期合理性）→ 知識層 → 手寫日期補框 → E5 → 閘門 → 信心度；`fuse_page` = E6

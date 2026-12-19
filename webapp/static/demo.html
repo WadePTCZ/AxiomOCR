@@ -580,7 +580,8 @@ function schemaCard(d, m) {
   if (sc.missing.length || bad.length || ask.length)
     h += `<div class="issues">待確認：${[...sc.missing.map(x => "缺 " + x), ...bad.map(c => `${c.check}（${c.note}）`), ...ask.map(c => `${c.check}（${c.note}）`)].map(esc).join("；")}</div>`;
   // [Phase 19] 文件上所有的 key → value（通用配對 kv_link.py：不只固定欄位；每個 key 都要有值，找不到的標出來）
-  const HOW = { inline: "同一行", right: "同一列右邊", below: "下方", column: "同一欄（合計列）", left: "同一列左邊" };
+  const HOW = { inline: "同一行", right: "同一列右邊", below: "下方", column: "同一欄（合計列）", left: "同一列左邊",
+                learned: "學習的連結器（GBDT）", neural: "學習的連結器", checkbox: "勾選框", type: "依內容判型" };
   const prs = sc.pairs || [];
   if (prs.length) {
     const miss = prs.filter(p => p.value == null).length;

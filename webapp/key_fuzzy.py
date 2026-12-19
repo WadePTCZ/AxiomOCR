@@ -100,9 +100,14 @@ def annotate(engine, img, lines: List[Dict[str, Any]]) -> int:
     for i, ln in enumerate(lines):
         t = kv_link.norm(ln.get("text") or "")
         r = lead_run(t)
-        if not r or any(s[0] == 0 for s in kv_link._key_spans(t)):
-            continue                                       # 不是中文開頭，或詞庫本來就認得
-        if len(r) > 2 and not candidates(r):
+        if not r:
+            continue                                       # 不是中文開頭
+        sp0 = [s for s in kv_link._key_spans(t) if s[0] == 0]
+        if sp0:                                            # 詞庫本來就認得 → 不用候選；但 [Phase 23] 認得的只是形近誤讀的寫法（「全額」由
+            k = t[:sp0[0][1]]                              # [金全]\s*額 接受）時也要候選，kv_link.segment 才能換成標準寫法
+            if not (re.fullmatch(r"[一-鿿]{2,8}", k) and k not in CANON and candidates(k)):   # （行重組先把「全」「額」併成一行，
+                continue                                                                      #  兩個單字框各自的候選就沒有了）
+        elif len(r) > 2 and not candidates(r):
             continue
         x0, y0, x1, y1 = [int(v) for v in ln["box"]]
         c = img[max(0, y0 - 2):min(H, y1 + 2), max(0, x0 - 2):min(W, x1 + 2)]

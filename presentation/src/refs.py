@@ -178,4 +178,12 @@ REFS = {
                             "中國文化大學資訊工程學系碩士論文（動態中心點行聚類 T = α·H̄、X 排序、同義詞字典、單位退避）"),
     123: ("XLM-R 2020", "Conneau, A. et al. (2020). Unsupervised Cross-lingual Representation Learning at Scale. ACL 2020. arXiv:1911.02116"
                        "（XLM-RoBERTa base，MIT；LiLT 的文字流用 nielsr/lilt-xlm-roberta-base，commit 3932559）"),
+    # ---- Phase 30R（2026-12-18 ～ 12-19）：參考資料/20261218 的 Phase 30 指南
+    124: ("GeoLayoutLM 2023", "Luo, C., Cheng, C., Zheng, Q., Yao, C. (2023). GeoLayoutLM: Geometric Pre-training for Visual Information "
+                             "Extraction. CVPR 2023. arXiv:2304.10759；AlibabaResearch/AdvancedLiterateMachinery（commit fb6187eb，Apache-2.0）"),
+    125: ("BROS 2022", "Hong, T., Kim, D., Ji, M., Hwang, W., Nam, D., Park, S. (2022). BROS: A Pre-trained Language Model Focusing on Text "
+                      "and Layout for Better Key Information Extraction from Documents. AAAI 2022. arXiv:2108.04539"),
+    # ---- Phase 32（2026-12-19）
+    126: ("PaddleOCR-VL-1.8 2026", "PaddlePaddle（2026）. PaddleOCR-VL-1.8 技術報告. arXiv:2612.04209；PaddleOCR 3.8.0 release（2026-12-03）；"
+                                  "Hugging Face PaddlePaddle/PaddleOCR-VL-1.8（0.96 B、Apache-2.0）"),
 }

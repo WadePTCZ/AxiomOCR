@@ -15,7 +15,8 @@ PROJ = Path(sys.argv[1]).resolve()
 HF_USER = sys.argv[2] if len(sys.argv) > 2 else "WadePTCZ"
 GH = sys.argv[3] if len(sys.argv) > 3 else "https://github.com/wadePTCZ/AxiomOCR"
 OUT, STAGE = PROJ / "output", PROJ / "release_hf"
-SKIP_DIR = {"__pycache__", "runs", "wandb"}
+SKIP_DIR = {"__pycache__", "runs", "wandb", "kv_neural_D4",      # [Phase 32b] 連結器固定用 NEW：D4 只留在本機部署包
+            ".cache", "webapp_data"}      # setup.bat 用 hf download 下載到 output/ 時留下的快取與 webapp_data（webapp_data 一律從 webapp/data 組）
 
 PADDLE = [("PP-OCRv6_medium_det", "文字偵測", "PaddlePaddle/PP-OCRv6_medium_det", "Apache-2.0"),
           ("PP-OCRv6_medium_rec", "文字辨識（CTC）", "PaddlePaddle/PP-OCRv6_medium_rec", "Apache-2.0")]
@@ -45,16 +46,19 @@ REPOS = [
          result="合成台灣 PO 基準集：94.34%（手寫 92.4% → 94.2%；蓋章 78.3% → 72.0%，所以 E4 才決定用哪個候選）"),
     dict(id="E4", folder="E4_constraint_solver", name="AxiomOCR-E4-constraint-solver", title="E4 領域約束求解 ＋ 領域知識層（零 VLM，預設）",
          en="Zero-VLM default of AxiomOCR: constraint MAP over OCR candidates (Q×P=amount, sums, 5% tax, tax-ID checksum, dates), "
-            "knowledge layer (Taiwan business registry, street table, date grammar), key→value linking, slot rankers and a LiLT seller-line ranker.",
+            "knowledge layer (Taiwan business registry, street table, date grammar), key→value linking (rules + a learned LiLT/GeoLayoutLM linker, non-commercial), slot rankers and a LiLT seller-line ranker.",
          what="在 E2 / E3 的候選裡找同時滿足算術（數量 × 單價 = 金額、Σ = 小計、稅 5%、總計）、統編檢核碼、日期與大寫 = 總計的組合；"
               "之後的領域知識層 K1–K9 用財政部營業登記、街道表、已知買受人、日期文法在候選中選擇或推導（不生成新字）；"
-              "通用 key → value 配對（kv_link，含 Phase 21 的 key 讀錯容錯與勾選框）、核銷固定欄位、國外單據的欄位角色排序器與 LiLT 店名行排序器。"
+              "通用 key → value 配對（kv_link，含 Phase 21 的 key 讀錯容錯與勾選框；Phase 32 起再加上學習的連結器 NEW，只補規則沒配到的 key / 值）、核銷固定欄位、國外單據的欄位角色排序器與 LiLT 店名行排序器。"
               "**這是部署包的預設（零 VLM、零 LLM）。**",
          models=PADDLE + REC2, upto="E4", lic="apache-2.0", params=["E4_gate.json", "solver_params.json", "kie_ranker.pkl", "knowledge/"],
          extra=E4_DATA,
          result="合成台灣 PO 基準集：99.31%；師大 10 張（182 欄，開發集）E4 ＋ 知識層 97.8%；FATURA 測試版型固定欄位 97.5%；**沒看過的台灣單據 40 張（Phase 21 預先登記的測試集）：核銷欄位 58.2%、key → value 配對 37.9%（開發集 79.2%）**，錯的主要是新格式的 key → value 配對（OCR 讀得到值 96%）。"
                 "**Phase 22（嚴格計分：值與 key 完全相同、多出來的配對算錯）**：第二批沒看過的台灣單據 37 張（凍結、只跑一次）key → value 配對 "
                 "Phase 21 版 35.3% → Phase 22 版 41.4%（p = 2.4e-7）、精確率 45.3%、整份全對 5%；沒看過的中文表單（XFUND-zh val）9.3% → 27.8%。"
+                "**Phase 32（學習的 key → value 連結器 NEW，`kv_neural_NEW/`）**：沒看過的 19 份發票（Phase 30R）整份輸出的 key → value "
+                "29.0% → 44.3%（關閉 vs NEW，+15.4 [+4.6, +21.4]）；10 個公開資料集 test 的連結 F1 平均比 Phase 30R 的 D4 高 3.5 [+2.7, +4.4] 點"
+                "（收據 / 發票大幅較好，如 CORD 29.4 → 69.2%；XFUND 表單稍差）。"
                 "合成與開發集的數字不能代表新格式 —— 新格式的單據請先檢查配對結果"),
     dict(id="E5", folder="E5_decider_h2o_lightning_4b", name="AxiomOCR-E5-decider-h2o-lightning-4b", title="E5 E4 ＋ 決策模型（H2O-Lightning-4B，只在候選中挑選）",
          en="E4 + a 4B decision model (H2O-Lightning-4B) that only chooses among existing OCR candidates via option-letter probabilities, "
@@ -83,7 +87,7 @@ def link_tree(src: Path, dst: Path):
         rel = p.relative_to(src)
         if any(part in SKIP_DIR or part.startswith("checkpoint-") for part in rel.parts) or not p.is_file():
             continue
-        if rel.as_posix() == "README.md":
+        if rel.as_posix() in ("README.md", ".gitattributes"):     # 模型卡另外產生；.gitattributes 用 Hugging Face 倉庫自己的
             continue
         q = dst / rel
         q.parent.mkdir(parents=True, exist_ok=True)
@@ -130,6 +134,25 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
                  "| `kv_linker.pkl` | 學習的 key → value 連結器（Phase 22；key 文字分類 ＋ 幾何的梯度提升樹；只用在「其他」類單據：表單、報告）。"
                  "在 [XFUND-zh](https://github.com/doc-analysis/XFUND) train 上訓練 → **依 XFUND 的 CC BY-NC-SA 4.0，這個檔案只限非商業使用、以相同授權散布** |\n\n"
                  "放置：`knowledge/registry.sqlite`、`kie_ranker.pkl` 與 `webapp_data/*` 都複製到 GitHub 程式碼的 `webapp/data/`（見下方「安裝」）。\n")
+    neural = ""
+    if r["id"] == "E4" and (OUT / r["folder"] / "kv_neural_NEW").is_dir():      # [Phase 32b] 學習的 key → value 連結器 NEW
+        neural = ("\n### `kv_neural_NEW/`（學習的 key → value 連結器，Phase 32；預設開啟，需要 torch ＋ timm）\n\n"
+                  "| 檔案 | 內容 |\n|---|---|\n"
+                  "| `M1.safetensors` | LiLT（[SCUT-DLVCLab/lilt-infoxlm-base](https://huggingface.co/SCUT-DLVCLab/lilt-infoxlm-base)，MIT）＋ 角色頭 ＋ 欄位類型頭 "
+                  "＋ GeoLayoutLM 的關係頭；本專案訓練，fp32 |\n"
+                  "| `M2.safetensors` | GeoLayoutLM-large（[AlibabaResearch/AdvancedLiterateMachinery](https://github.com/AlibabaResearch/AdvancedLiterateMachinery)，"
+                  "Apache-2.0）全模型微調；本專案訓練，fp32 |\n"
+                  "| `lilt-infoxlm-base/`、`bert-base-uncased/` | 兩個模型的 tokenizer 與設定檔（上游原檔，MIT / Apache-2.0） |\n"
+                  "| `manifest.json`、`MODEL_CARD.md` | 推論設定（門檻、集成方式、權重的 sha256）與模型說明 |\n\n"
+                  "用法：GitHub 程式碼的 `webapp/kv_neural.py` 會在 `output/E4_constraint_solver/kv_neural_NEW/` 找到它（GeoLayoutLM 的原始碼在 "
+                  "`webapp/third_party/geolayoutlm/`，Apache-2.0）。每頁的 OCR 段落 → 兩個模型的配對機率平均 → 每個值取最可能的 key（≥ 0.5）→ "
+                  "**規則的配對先放，模型只補規則沒用到的 key / 值**（`how = \"neural\"`；核銷固定欄位不受影響）。`KV_NEURAL=0` 關閉。"
+                  "GPU 約 3 GB、每頁約 0.3–0.8 s；沒有 GPU 時改在 CPU 上跑（比較慢）。\n\n"
+                  "訓練資料：13 個公開資料集 / 語言的 OCR 段落（XFUND 7 語、FUNSD、CORD、WildReceipt、SROIE、FATURA、增值税发票；train 4,699 份；"
+                  "切分與標籤轉移見 GitHub 的 `phase32_results/`，PROTOCOL7 在訓練前寫定）。使用者的私人單據**沒有**用來訓練或挑選 checkpoint（只當測試集）。\n\n"
+                  "**授權：只限非商業使用。** 訓練資料含 XFUND（CC BY-NC-SA 4.0），以及只限研究 / 非商業用途的 FUNSD、SROIE、增值税发票 → "
+                  "`M1.safetensors` 與 `M2.safetensors` 依 CC BY-NC-SA 4.0 散布（姓名標示、非商業、相同方式分享）；"
+                  "底層模型 LiLT / InfoXLM（MIT）、GeoLayoutLM（Apache-2.0）、bert-base-uncased（Apache-2.0）的授權照舊。\n")
     dep = ""
     if r.get("depends"):
         dep = ("\n> **依賴**：" + "、".join(f"[{d}](https://huggingface.co/{HF_USER}/{next(x['name'] for x in REPOS if x['id'] == d)})" for d in r["depends"])
@@ -185,7 +208,7 @@ E1 → E1b → E2 → E3 → E4 是逐步加上去的同一條管線（E2–E4 �
 | 資料夾 / 檔案 | 用途 | 出處 | 授權 |
 |---|---|---|---|
 {mrows}{params}
-{extra}
+{extra}{neural}
 第三方權重都是官方釋出的版本，本專案**沒有**修改；每個模型資料夾裡的 `SHA256SUMS.txt` 可以檢查檔案是否完整。
 
 ## 安裝與推論
@@ -261,7 +284,8 @@ def main():
         (dst / "README.md").write_text(card(r, n, files, orig), encoding="utf-8")
         info.append({"id": r["id"], "name": f"{HF_USER}/{r['name']}", "url": f"https://huggingface.co/{HF_USER}/{r['name']}",
                      "content": ", ".join(m[0] for m in r["models"]) + ("；" + ", ".join(r.get("params", [])) if r.get("params") else "")
-                     + ("；webapp_data（LiLT、排序器）" if r.get("extra") else ""),
+                     + ("；webapp_data（LiLT、排序器）" if r.get("extra") else "")
+                     + ("；kv_neural_NEW（key → value 連結器，非商業）" if (dst / "kv_neural_NEW").is_dir() else ""),
                      "size": human(n), "bytes": n,
                      "license": {"apache-2.0": "Apache-2.0", "other": "OCRia-1 License"}[r["lic"]] + ("（＋ 本專案參數）" if r.get("params") else ""),
                      "folder": str(dst)})

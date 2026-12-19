@@ -130,7 +130,7 @@ def cmd_stop():
     if pid and python_alive(pid):                        # 關閉 API 沒成功（或伺服器卡住）→ 依 PID 強制結束（/T 連同 worker 子程序）
         kill_tree(pid)
     pidf.unlink(missing_ok=True)
-    for p in (8001, 8002):                               # 伺服器異常結束時可能留下的 worker（只聽本機）
+    for p in (8001, 8002, 8003):                         # 伺服器異常結束時可能留下的 worker（只聽本機；[Phase 32] 8003 = key → value 連結器 D4）
         try:
             urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{p}/shutdown", data=b"{}", method="POST"), timeout=2)
         except Exception:                                # noqa: BLE001

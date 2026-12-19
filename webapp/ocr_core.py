@@ -268,6 +268,10 @@ class PaddleEngine:
         self.ocr = PaddleOCR(lang=lang, device=self.device, enable_mkldnn=enable_mkldnn, **det_kw,
                              use_doc_orientation_classify=False, use_doc_unwarping=False,
                              use_textline_orientation=False)
+        sm = os.environ.get("OCR_DET_SCORE_MODE")          # [Phase 23] 實驗用：偵測框分數 fast（預設，外接矩形內平均）/ slow（多邊形內平均）
+        if sm:
+            p = getattr(self.ocr, "paddlex_pipeline", None)
+            getattr(p, "_pipeline", p).text_det_model.post_op.score_mode = sm
         self.rec = self._find_rec_model()
         self.post_op = self.rec.post_op
         self.chars = list(self.post_op.character)
@@ -348,6 +352,11 @@ class PaddleEngine:
         if not hasattr(cls, "_p5_orig_call"):
             cls._p5_orig_call = cls.__call__
             def hooked(op_self, pred, *a, **k):
+                mg = getattr(op_self, "_p23_merge", None)
+                if mg is not None:                      # [Phase 23] E1_MERGE=1：整頁 OCR 解碼前也把簡體字的機率併到繁體字（與 E2–E4 的 ProbMerger 相同）
+                    P = np.asarray(pred[0], dtype=np.float32)
+                    Q = mg(P.reshape(-1, P.shape[-1])).reshape(P.shape)
+                    pred = type(pred)([Q, *pred[1:]]) if isinstance(pred, (list, tuple)) else Q
                 buf = getattr(op_self, "_p5_buffer", None)
                 if buf is not None:
                     buf.append(np.array(pred[0], dtype=np.float32))
@@ -356,6 +365,19 @@ class PaddleEngine:
         self.post_op._p5_buffer = None
 
     def page_ocr(self, img_bgr: np.ndarray):
+        import os
+        mg = None
+        if os.environ.get("E1_MERGE") == "1":
+            from trad import ProbMerger
+            mg = self.__dict__.get("_e1_merger") or ProbMerger(self.chars)
+            self._e1_merger = mg
+        self.post_op._p23_merge = mg
+        try:
+            return self._page_ocr(img_bgr)
+        finally:
+            self.post_op._p23_merge = None
+
+    def _page_ocr(self, img_bgr: np.ndarray):
         lines = []
         for page in self.ocr.predict(img_bgr):
             polys, texts, scores = page.get("rec_polys"), page.get("rec_texts"), page.get("rec_scores")
