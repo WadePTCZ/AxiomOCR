@@ -782,3 +782,5 @@
   setup.bat（14:13）用 hf download 把 HF 的 E4 下載進 output/E4_constraint_solver → README.md 被模型卡覆蓋（從模型卡的「部署包說明」還原）、多了 .cache / webapp_data / .gitattributes
   → make_hf_release.py 跳過它們、排除 kv_neural_D4（固定 NEW）、E4 模型卡加 kv_neural_NEW 一節（CC BY-NC-SA 4.0、非商業、訓練資料、使用者單據只當測試）。
   HF 逐檔比對：E1 / E1b / E2 / E3 / E5 / E6 完全相同（不上傳）；E4 新增 kv_neural_NEW 11 檔（2.7 GB）＋ 模型卡。
+  GitHub：commit f5b2b91（noreply 作者 / 提交者，98 檔）推送、倉庫公開。HF：E4 commit 92b76d1（349 s）；線上 47 檔與 release_hf 逐檔 hash 相同、仍公開、
+  不登入取得 M1（1.09 GB）/ M2（1.55 GB）/ manifest 都成功；其他 6 個模型庫沒有變更。伺服器留在 GPU 模式執行（output\runtime\py312gpu ＋ .venv worker）。

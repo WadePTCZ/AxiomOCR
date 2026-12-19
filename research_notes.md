@@ -1144,3 +1144,16 @@ GPU 和 CPU 的機率一致（差距 < 0.011）。CPU 沒有 AVX-512 / AMX，bf1
   - 使用者的發票上，新模型與 D4 打平：剩下的錯不是配對打分器的強弱（30R 的錯誤拆解：key 不對、沒有印 key 的語意欄位、OCR 沒讀到）。
   - typed（欄位頭）在 test 的收據上準（F1 86–98%），但在使用者的發票上幾乎沒有多對——國內的單據格式與公開資料集差很多；國內的訓練資料是下一步。
 - [[PaddleOCR-VL]]-1.8：單獨讀得比 PP-OCRv6 少（發票 65.3 vs 81.7%、台灣 64.9 vs 68.4%、XFUND-zh 86.9 vs 90.0%），兩者聯集 +5–6 點；是 VLM、每份 15–27 s → 不放預設。
+
+### Phase 32b（2026-12-19）：固定用 NEW、[[部署]]環境的缺口、公開發佈
+- E4 的 [[key → value 連結器]]固定用 NEW（`KV_NEURAL_MODEL` 預設 NEW；D4 只留在本機部署包，不再自動退回）。
+- **部署缺口**：根目錄 setup.bat 建的 `webapp\.venv` 少了 timm（GeoLayoutLM 的影像骨幹）→ NEW 的 M2 載不起來，連結器靜默失敗
+  （`summary.kv_neural_error`，網頁只是少了 neural 配對）；開發環境與部署包的 runtime 都有 timm，所以先前的驗證沒發現。
+  → requirements 補 timm；教訓：部署驗證要在**使用者實際建的環境**跑，並檢查 `kv_neural_error`，不能只看工作狀態 done。
+- **GPU 模式**：server_ctl.ps1 只認 `%LOCALAPPDATA%\ocr-experiment\py312gpu`，原始碼資料夾的 setup.bat 不建它 → 一律 CPU 模式；
+  改成沒有時用部署包的 `output\runtime\py312gpu`（PaddleOCR GPU）＋ `webapp\.venv`（torch worker）。驗證：E1 整頁 OCR 1.6–2.3 s / 頁（GPU），
+  連結器 NEW 在 CUDA：zh_val_0 29 對（與 CPU 模式相同）、第二頁 0.76 s（87 對）。
+- **公開發佈的[[隱私]]掃描**：私人 GT 的值逐字比對抓到車票的日期 / 時刻 / 票價 / 刷卡序號（程式註解與簡報的例子）→ 改成佔位符；
+  樣式掃描（email、電話、身分證、發票號碼、統編、帳號、權杖）抓不到這類「行程紀錄」，所以 GT 逐字比對是必要的一步。
+- [[授權]]：NEW 的訓練資料含 XFUND（CC BY-NC-SA 4.0）與只限研究用途的 FUNSD、SROIE、增值税发票 → 權重依 CC BY-NC-SA 4.0、只限非商業；
+  使用者的單據只當測試集（PROTOCOL7：不訓練、不選 checkpoint；部署規則只要求不明顯變差）。
