@@ -7,7 +7,8 @@ python -I verify34.py cand --out <快取.pkl> --src 名稱=<raw.pt> …         
 python -I verify34.py cv --data <快取.pkl> [--seeds 3]                       交叉驗證：主系統、驗證器
 python -I verify34.py fit --data <快取.pkl> --out <模型.pkl>                  用全部開發資料練最後的驗證器
 python -I verify34.py apply --model <模型.pkl> --work <工作夾> --ds tw|intl --pc <nb34 的切分機率.pt> --src 名稱=<raw.pt> … --out <配對.json>
-    工作夾 = sys34.sh 的輸出（pages.jsonl、pages_f.jsonl、ctc/）；來源的名稱與順序要和練的時候相同。輸出：{頁 id: [{key, value, kb, vb, page, p, q}]}（q = 正確的機率，只留 q ≥ 0.3）"""
+    工作夾 = sys34.sh 的輸出（pages.jsonl、pages_f.jsonl、ctc/）；來源的名稱與順序要和練的時候相同。輸出：{頁 id: [{key, value, kb, vb, page, p, q}]}（q = 正確的機率，只留 q ≥ 0.3）
+    --more <檔.json>：另外輸出沒選上的候選（q ≥ 0.15，太低或和選上的衝突），給確認頁列成「可能漏掉的」。第三輪量過：每頁多 5.4 列、補得回漏掉的 12%"""
 import argparse
 import json
 import pickle
@@ -195,10 +196,17 @@ def fit(a):
 def apply(a):
     import torch
     P = pickle.loads(Path(a.model).read_bytes()); src = [s.split("=", 1) for s in a.src]; assert [n for n, _ in src] == P["src"], P["src"]
-    L, w, out = labels(), Path(a.work), {}; R = [(n, torch.load(f, weights_only=False)) for n, f in src]; PC = defaultdict(dict) if a.pc == "none" else torch.load(a.pc, weights_only=False); O = {(r := json.loads(l))["id"]: r for l in open(w / "pages.jsonl", encoding="utf-8")}
+    L, w, out, more = labels(), Path(a.work), {}, {}; R = [(n, torch.load(f, weights_only=False)) for n, f in src]; PC = defaultdict(dict) if a.pc == "none" else torch.load(a.pc, weights_only=False); O = {(r := json.loads(l))["id"]: r for l in open(w / "pages.jsonl", encoding="utf-8")}
     for l in open(w / "pages_f.jsonl", encoding="utf-8"):
-        r = json.loads(l); k = f"{r['ds']}|{r['id']}"; C, X = page(r, O[r["id"]], load_probs(w / "ctc", r["id"]), [(n, x[k]) for n, x in R], L, a.ds == "tw", PC[k]); q = prob(P["M"], X)
-        out[r["id"]] = stage([{**{x: C[i][x] for x in ("kb", "vb", "page", "p", "key", "value")}, "q": round(float(q[i]), 4)} for i in pick(C, q)], r, L)
+        r = json.loads(l); k = f"{r['ds']}|{r['id']}"
+        if not r["lines"]:                                  # 空白頁：編碼器沒有輸出
+            out[r["id"]], more[r["id"]] = [], []; continue
+        C, X = page(r, O[r["id"]], load_probs(w / "ctc", r["id"]), [(n, x[k]) for n, x in R], L, a.ds == "tw", PC[k]); q = prob(P["M"], X)
+        E = [{**{x: c[x] for x in ("kb", "vb", "page", "p", "key", "value")}, "q": round(float(y), 4)} for c, y in zip(C, q)]; S = pick(C, q); out[r["id"]] = stage([E[i] for i in S], r, L)
+        if a.more:
+            same = {(nk(p["key"]), nv(p["value"])) for p in out[r["id"]]}; rest = [i for i in range(len(C)) if i not in S and (nk(C[i]["key"]), nv(C[i]["value"])) not in same]; more[r["id"]] = [E[rest[j]] for j in pick([C[i] for i in rest], q[rest], 0.15)]
+    if a.more:
+        Path(a.more).write_text(json.dumps(more, ensure_ascii=False), encoding="utf-8")
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8"); print(len(out), "頁", sum(map(len, out.values())), "組")
 
 
@@ -221,5 +229,5 @@ def cv(a):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd"); ap.add_argument("--src", action="append", default=[]); ap.add_argument("--out"); ap.add_argument("--pc", help="nb34.py 的平均切分機率"); ap.add_argument("--data"); ap.add_argument("--seeds", type=int, default=3); [ap.add_argument(f"--{x}") for x in ("model", "work", "ds", "a4", "a4pc")]; ap.add_argument("--a4src", action="append", default=[]); ap.add_argument("--t", type=float, default=0.3); ap.add_argument("--plus", action="store_true", help="cv：每一折都另外加 A4 頁練"); ap.add_argument("--photo", action="store_true", help="fit：不加 A4 頁")
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd"); ap.add_argument("--src", action="append", default=[]); ap.add_argument("--out"); ap.add_argument("--pc", help="nb34.py 的平均切分機率"); ap.add_argument("--data"); ap.add_argument("--seeds", type=int, default=3); [ap.add_argument(f"--{x}") for x in ("model", "work", "ds", "a4", "a4pc", "more")]; ap.add_argument("--a4src", action="append", default=[]); ap.add_argument("--t", type=float, default=0.3); ap.add_argument("--plus", action="store_true", help="cv：每一折都另外加 A4 頁練"); ap.add_argument("--photo", action="store_true", help="fit：不加 A4 頁")
     a = ap.parse_args(_a[1:]); sys.stdout.reconfigure(encoding="utf-8"); {"cand": cand, "cv": cv, "fit": fit, "apply": apply}[a.cmd](a)

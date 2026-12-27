@@ -36,6 +36,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 from runner import (Pipeline, load_document, torch_available, vlm_in_worker, decider_available, decider_in_worker,
                     E5_MODE, low_mem, total_ram_gb, upscale_image)
+import review                                             # [Phase 34] 確認頁：有把握的先用，其餘由人確認
 
 UPLOADS = HERE / "uploads"; UPLOADS.mkdir(exist_ok=True)
 SAMPLES = HERE / "samples"
@@ -43,6 +44,7 @@ MAX_MB = 30
 JOB_KEEP = int(os.environ.get("JOB_KEEP", "30"))     # [Phase 18] 區網多人使用：記憶體裡只留最近 N 份工作（圖與結果）
 
 app = FastAPI(title="零 VLM PO 辨識展示")
+app.include_router(review.router)
 PIPE = Pipeline()
 JOBS: dict = {}
 Q: "queue.Queue[str]" = queue.Queue()

@@ -69,7 +69,7 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 
 **Phase 33（標籤 → 值配對，執行時不用 VLM、不用語言模型；目標 90%，沒有達到）**：目標是「任何沒看過的單據，召回與精確都 ≥ 90%」。做法：微調過的 PP-OCRv6 ＋ 另外兩種 CTC 讀法逐行投票 → 兩個遮字訓練的雙向編碼器（mmBERT-base、EuroBERT-2.1B 的 LoRA）加上版面資訊，預測哪段是標籤、哪段是值、誰配誰 → 驗證器給每一組一個可靠度 q。三輪驗收都是系統凍結之後才打開單據、只計分一次，標籤和值都要一字不差：
 
-| 驗收 | 沒看過的單據 | 新系統 F1［95% 區間］ | 召回／精確 | 網頁預設的系統（同一批單據） |
+| 驗收 | 沒看過的單據 | 新系統 F1［95% 區間］ | 召回／精確 | 首頁的 E4 F1（同一批單據） |
 |---|---|---|---|---|
 | 第一輪 | 照片 95 份、976 組 | 71.4 [65.8, 76.8] | 70.6／72.2 | 41.0 |
 | 第二輪 | 照片 66 份、644 組 | 72.3 [65.2, 78.6] | 72.7／72.0 | 44.5 |
@@ -78,7 +78,7 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 - 三輪的單據不同，分數不能當成進步或退步。答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。第一輪的讀字還用了一個 VLM 當第二讀者，之後就拿掉了；訓練用的弱標籤有一部分是語言模型標的。
 - 人的參考線約 82：同一批英文表單（FUNSD）的三個標註版本兩兩互比，平均 F1 82.1。
 - **有把握的部分可以先用**：第三輪 q ≥ 0.8 的輸出精確 91.5%、拿得到 43.3% 的答案。漏掉的答案有一半以上是字讀對了、但模型沒有提出來。
-- 這套還不是網頁的預設。權重在 E4 模型庫的 [`kv_phase33/`](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver/tree/main/kv_phase33)（只限非商業使用），執行步驟見那裡的 `MODEL_CARD.md`；程式在 `phase33_results/`（入口 `sys34.sh`、`pair34.py`），訓練腳本在 `phase33_results/run/`（路徑是開發機的，要自己改）。驗收規則見 `phase33_results/PROTOCOL8.md`～`PROTOCOL10.md`，實驗紀錄見 findings §3b。
+- **首頁的 E4 沒有換成這套**（仍然用連結器 `kv_neural_NEW/`）；網頁的「確認配對」頁（`/review`，見[使用](#使用)）用的才是這套。權重在 E4 模型庫的 [`kv_phase33/`](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver/tree/main/kv_phase33)（只限非商業使用），執行步驟見那裡的 `MODEL_CARD.md`；程式在 `phase33_results/`（入口 `sys34.sh`、`pair34.py`），訓練腳本在 `phase33_results/run/`（路徑是開發機的，要自己改）。驗收規則見 `phase33_results/PROTOCOL8.md`～`PROTOCOL10.md`，實驗紀錄見 findings §3b。
 
 ## 模型
 
@@ -91,7 +91,7 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | E1b | [WadePTCZ/AxiomOCR-E1b-roi-rec-once](https://huggingface.co/WadePTCZ/AxiomOCR-E1b-roi-rec-once) | 133 MB | 同上 ＋ 選擇性閘門 |
 | E2 | [WadePTCZ/AxiomOCR-E2-tta-multitrack-vote](https://huggingface.co/WadePTCZ/AxiomOCR-E2-tta-multitrack-vote) | 157 MB | 同上 ＋ 第二辨識模型 RepSVTR |
 | E3 | [WadePTCZ/AxiomOCR-E3-charset-ctc-nbest](https://huggingface.co/WadePTCZ/AxiomOCR-E3-charset-ctc-nbest) | 157 MB | 同 E2（限定字元集的 CTC 解碼） |
-| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.4 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，不是預設，`setup.bat` 不會下載） |
+| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.4 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，只有「確認配對」頁用，`setup.bat` 不會下載） |
 | E5 | [WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b](https://huggingface.co/WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b) | 8.9 GB | 同 E2 ＋ H2O-Lightning-4B 決策模型 |
 | E6 | [WadePTCZ/AxiomOCR-E6-dual-reader-ocria1](https://huggingface.co/WadePTCZ/AxiomOCR-E6-dual-reader-ocria1) | 9.8 GB | 同 E2 ＋ OCRia-1（VLM 第二讀者）＋ 融合參數 |
 
@@ -122,7 +122,7 @@ rem torch（LiLT、E5、E6 需要）：見 requirements.txt 開頭的說明
 模型與資料（Hugging Face 公開模型庫，不需要登入）：
 
 ```bat
-rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器（kv_phase33 是 Phase 33 的配對系統，網頁不需要）
+rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器（kv_phase33 只有「確認配對」頁要用，見「使用」一節）
 hf download WadePTCZ/AxiomOCR-E4-constraint-solver --exclude "kv_phase33/*" --local-dir output/E4_constraint_solver
 copy output\E4_constraint_solver\knowledge\registry.sqlite webapp\data\
 copy output\E4_constraint_solver\kie_ranker.pkl webapp\data\
@@ -141,7 +141,7 @@ hf download WadePTCZ/AxiomOCR-E6-dual-reader-ocria1 --local-dir output/E6_dual_r
 
 ## 使用
 
-網頁：`start.bat`（或 `python webapp/app.py`）→ http://127.0.0.1:8000/ （首頁就是上傳辨識：上傳圖片或 PDF，勾選要看的方法 E1…E6；同網域的人可以連：`HOST=0.0.0.0`）。
+網頁：`start.bat`（或 `python webapp/app.py`）→ http://127.0.0.1:8000/ （首頁是上傳辨識：上傳圖片或 PDF，勾選要看的方法 E1…E6；同網域的人可以連：`HOST=0.0.0.0`）。
 
 Python：
 
@@ -161,6 +161,19 @@ for img in load_document("invoice.jpg"):
 
 部署電腦的速度與記憶體：`measure.bat [影像…] [--cpus N]`（部署包）或 `python webapp/measure.py`。
 
+### 確認配對（`/review`）
+
+有把握的先用，其餘由人確認。一次上傳一批單據，背景用 Phase 33 的系統讀字、配對（不用 VLM、不用語言模型，也不用 NVIDIA 顯示卡），做完一批（最多 8 頁）就可以開始確認。在開發機上（18 執行緒的 CPU ＋ Intel 內建顯示晶片）一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘；沒有設定顯示晶片時（見 `webapp/kv33.py` 開頭）配對改用 CPU，估計一頁 5 分鐘以上。配對那一步會讓可用記憶體最多少約 13 GB，建議 32 GB 的電腦，處理時不要同時跑其他大模型。
+
+- 可靠度 ≥ 0.8 的**直接採用**（第三輪驗收：精確 91.5%、拿得到 43.3% 的答案；但 69 份裡有 34 份至少有一組直接採用的是錯的，重要的金額、日期請也看一眼）；0.3～0.8 的列在最前面等人確認；沒選上的候選收在「可能漏掉的」。
+- 對的按 <kbd>Enter</kbd>、不是配對按 <kbd>X</kbd>、字錯了直接改；漏掉的在圖上點標籤再點值（「標籤：值」點一下就好，也可以拖曳只選一部分）。
+- 匯出 CSV / JSON 預設只含直接採用的與人確認過的。
+- 一個檔案最多 30 MB、20 頁。關掉網頁伺服器時還沒處理完的要重新上傳；做完的與確認到一半的都已經存好。
+- 確認完的頁：`python -I phase33_results/confirm34.py --out <檔>.jsonl` 轉成訓練資料，並算出系統原本的輸出和確認結果差多少。要留著當測試的單據，請把那一頁的「可以拿來訓練」取消勾選：拿去訓練之後就不能再當公平的測試。
+- 單據影像與結果只存在 `webapp/review_data/`（不進版控），頁面也只有伺服器那台電腦能開。
+
+需要 E4 模型庫的 `kv_phase33/`（884 MB）：`hf download WadePTCZ/AxiomOCR-E4-constraint-solver --include "kv_phase33/*" --local-dir output/E4_constraint_solver`，再照裡面 `MODEL_CARD.md` 的步驟 1、2 下載底模（約 11 GB）與詞頻表。放在別的資料夾就用 `KV33_DIR` 指過去。只限非商業使用。
+
 ### 開關（環境變數）
 
 | 變數 | 預設 | 作用 |
@@ -171,6 +184,8 @@ for img in load_document("invoice.jpg"):
 | `CHECKBOX` | `1` | 勾選框偵測與對應 |
 | `UPSCALE`、`UPSCALE_T`、`UPSCALE_K` | `1`、`14`、`2` | 字高 < T px 時整頁放大 min(K, 3200 / 長邊) 倍 |
 | `E5_MODE` | `kfirst` | 決策模型排在知識層之後 |
+| `KV33_DIR`、`KV33_PY` | 自動 | 確認頁用的權重資料夾、Python（要有 torch、OpenVINO、scikit-learn） |
+| `REVIEW_LAN` | `0` | `1` = 區網裡的人也能開確認頁（單據是私人的，預設只有本機） |
 | `LOW_MEM` | 自動（≤ 20 GB RAM） | 模型輪流使用：E1–E4 → 放掉 → E5 → 放掉 → E6 |
 
 ## 輸出格式（E1–E6 相同）

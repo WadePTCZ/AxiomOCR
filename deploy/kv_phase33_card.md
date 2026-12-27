@@ -7,9 +7,9 @@ Non-commercial (CC BY-NC-SA 4.0). The 90% goal was **not** reached: strict F1 is
 ## 先看這裡
 
 - **還沒達到目標。** 目標是沒看過的單據召回與精確都 ≥ 90%。最後一輪驗收（69 份、1,835 組，系統凍結後才下載、只計分一次）：
-  **F1 69.1 [63.0, 74.4]，召回 63.2%、精確 76.2%**；國內 14 份 61.8、國外 55 份 70.8。同一批單據上，目前網頁預設的系統（`kv_neural_NEW/`）是 35.3。
+  **F1 69.1 [63.0, 74.4]，召回 63.2%、精確 76.2%**；國內 14 份 61.8、國外 55 份 70.8。同一批單據上，網頁首頁的 E4（`kv_neural_NEW/`）是 35.3。
 - **適合的用法是「有把握的先用，其餘由人確認」。** 每一組都有可靠度 q。同一批單據上：q ≥ 0.8 的輸出精確 91.5%、拿得到 43.3% 的答案；q ≥ 0.9 是 94.8%、29.8%。
-- **不是網頁的預設。** 要另外下載底模，照下面的步驟執行。
+- **網頁的「確認配對」頁（`/review`）用的就是它；首頁的 E4 沒有換**，仍然用 `kv_neural_NEW/`。要另外下載底模，照下面的步驟執行。
 - 驗收的答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。計分規則見 GitHub 的 `phase33_results/PROTOCOL10.md`。
 
 ## 檔案
@@ -28,23 +28,27 @@ Non-commercial (CC BY-NC-SA 4.0). The 90% goal was **not** reached: strict F1 is
 
 ## 執行
 
-在 Windows 的 Git Bash 裡、GitHub 程式碼的資料夾下執行（腳本用到 cygpath，其他系統要自己改）。測過的版本：Python 3.12、torch 2.15、transformers 5.23、scikit-learn 1.9.1、OpenVINO 2026.5、PaddleOCR 3.8.0。
+在 Windows 的 Git Bash 裡、GitHub 程式碼的資料夾下執行。測過的版本：Python 3.12、torch 2.15、transformers 5.23、scikit-learn 1.9.1、OpenVINO 2026.5、PaddleOCR 3.8.0。
 
 ```bash
-export P33="$PWD/output/E4_constraint_solver/kv_phase33" PY=python CUDA_VISIBLE_DEVICES=-1
+export P33="$PWD/output/E4_constraint_solver/kv_phase33" CUDA_VISIBLE_DEVICES=-1
 # 1. 底模與第二個讀字模型（從原廠下載，約 11 GB）
-hf download jhu-clsp/mmBERT-base --local-dir $P33/models/mmBERT-base
-hf download EuroBERT/EuroBERT-2.1B --include "config.json" "model.safetensors" "tokenizer*" "special_tokens_map.json" --local-dir $P33/models/EuroBERT-2.1B
-hf download Yesianrohn/OpenOCRv2 --include "rec_ctc/*" "modeling_openocrv2_rec_ctc.py" --local-dir $P33/models/openocrv2
+hf download jhu-clsp/mmBERT-base --local-dir "$P33/models/mmBERT-base"
+hf download EuroBERT/EuroBERT-2.1B --include "config.json" "model.safetensors" "tokenizer*" "special_tokens_map.json" --local-dir "$P33/models/EuroBERT-2.1B"
+hf download Yesianrohn/OpenOCRv2 --include "rec_ctc/*" "modeling_openocrv2_rec_ctc.py" --local-dir "$P33/models/openocrv2"
 # 2. 詞頻表（wordfreq，資料是 CC BY-SA 4.0，所以不放在這裡）
 pip install wordfreq==3.1.1 && python -I phase33_results/lang33.py
-# 3. 讀字：清單是 [{"id": "a", "image": "絕對路徑"}]；tw = 國內、intl = 國外
-bash phase33_results/sys34.sh split,ocr,turn,tilt,script,lines,ink,open,fix,box list.json tw work 1
-# 4. 配對 → work/pairs.json：{頁 id: [{key, value, kb, vb, page, p, q}]}；kb、vb 是標籤與值的框，q 是可靠度
-python -I phase33_results/pair34.py --work work --ds tw --models MB,B21 --verifier $P33/nb/ver_final.pkl --dev cpu --out pairs.json
+# 3. 網頁：start.bat 開啟之後點「確認配對」，會自動找到這個資料夾。
+#    或用命令列：清單是 [{"id": "a", "image": "絕對路徑"}]
+python -I webapp/kv33.py list.json work
+# → work/pairs.json：{頁 id: [{key, value, kb, vb, page, p, q}]}；kb、vb 是標籤與值的框，q 是可靠度
 ```
 
-記憶體至少 16 GB。`--dev xpu` 可以用 Intel 內建顯示晶片。
+驗收時用的是 `phase33_results/sys34.sh`（讀字）與 `pair34.py`（配對），結果相同；用法見檔案開頭，路徑都要寫絕對路徑。
+
+記憶體建議 32 GB：實測配對那一步會讓可用記憶體最多少 12.6 GB（大編碼器的權重就有 8.4 GB）；16 GB 的電腦沒有測過，很可能要靠分頁檔而變慢。
+
+配對預設用 CPU，估計一頁要 5 分鐘以上（只實測過大編碼器的一個視角：95 秒，一頁要算四個）。開發機用的是 Intel 內建顯示晶片（裝了 torch XPU 版的虛擬環境，放在 `$P33/venv_xpu`，會自動使用）：一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘。
 
 ## 訓練資料
 

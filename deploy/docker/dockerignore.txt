@@ -4,6 +4,7 @@
 !docker
 !setup/requirements-vlm.txt
 webapp/uploads
+webapp/review_data
 webapp/**/__pycache__
 webapp/*.log
 webapp/server.pid

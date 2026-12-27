@@ -55,7 +55,7 @@ def put_tree(src: Path, dst: Path, skip=lambda p: False):
 
 
 # 1. 網頁程式與資料（快照）；[Phase 18] 部署包的 .bat 是純 cmd → 不放 PowerShell 腳本（server_ctl.ps1 只給專案資料夾用）
-SKIP_DIRS = {"uploads", "__pycache__", ".venv", "report"}
+SKIP_DIRS = {"uploads", "review_data", "__pycache__", ".venv", "report"}      # uploads、review_data = 使用者的單據（私人的）
 SKIP_FILE = re.compile(r"^(test_.*|debug_.*|.*\.log|server\.pid|.*\.ps1|measure_.*\.(?:json|txt))$")   # [Phase 21] 量測結果不放進部署包
 for stale in (OUT / "webapp" / "server_ctl.ps1", OUT / "setup" / "setup.ps1"):    # 以前的部署包留下的 PowerShell 腳本
     stale.unlink(missing_ok=True)

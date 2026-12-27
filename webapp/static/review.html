@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>確認配對</title>
+<link rel="stylesheet" href="/static/common.css">
+<style>
+  :root { --s-todo: #B7791F; --s-auto: #2B6CB0; --s-ok: #2F855A; --s-no: #718096; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --s-todo: #E0A94A; --s-auto: #6CA6E8; --s-ok: #68D391; --s-no: #8C96A6; } }
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 18px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink2); }
+  .drop { padding: 8px 14px; border: 1.5px dashed var(--line-strong); border-radius: 10px; cursor: pointer; background: var(--bg); }
+  .drop:hover, .drop.over, .drop:focus-visible { border-color: var(--seal); background: var(--seal-soft); color: var(--ink); }
+  .drop strong { color: var(--ink); }
+  .sep { flex: 1; }
+  .btn { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 5px 11px; cursor: pointer; font-size: 14px; text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--seal); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.main { background: var(--navy); border-color: var(--navy); color: #fff; }
+  :is(button, a, input, textarea, .drop):focus-visible { outline: 2px solid var(--s-auto); outline-offset: 1px; }
+  .note { padding: 9px 18px; background: var(--seal-soft); border-bottom: 1px solid var(--line); font-size: 14px; }
+  main { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1.1fr) minmax(400px, 1fr); min-height: 0; }
+  /* 左：頁的清單 */
+  .pages { overflow: auto; border-right: 1px solid var(--line); padding: 8px; }
+  .pg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; text-align: left; padding: 7px 9px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--ink); cursor: pointer; font-size: 13.5px; }
+  .pg:hover { background: var(--surface); }
+  .pg.on { background: var(--surface); border-color: var(--line-strong); box-shadow: inset 3px 0 0 var(--seal); }
+  .pg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pg small { color: var(--muted); }
+  .pg .n-todo { color: var(--s-todo); font-weight: 600; } .pg .n-ok { color: var(--s-ok); }
+  .job { padding: 7px 9px; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
+  .job.err { color: var(--seal); }
+  /* 中：影像 */
+  .mid { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 12px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink2); }
+  .tools label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  .hint { padding: 8px 14px; background: var(--navy); color: #fff; font-size: 14px; }
+  .viewer { flex: 1; overflow: auto; background: var(--canvas); position: relative; }
+  .stage { position: relative; margin: 12px auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+  .stage img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-x pan-y; user-select: none; }
+  .stage rect { vector-effect: non-scaling-stroke; cursor: pointer; }
+  .ln { fill: transparent; stroke: none; }
+  .free .ln.un { stroke: #718096; stroke-width: 1; stroke-dasharray: 2 3; }
+  .ln:hover { fill: rgba(43,108,176,.15); }
+  .ln.k { fill: rgba(217,119,6,.28); } .ln.v { fill: rgba(43,108,176,.28); }
+  .bx { fill: transparent; stroke-width: 1.6; }
+  .bx.key { stroke-dasharray: 5 3; }
+  .bx.todo { stroke: #D97706; } .bx.auto { stroke: #2563EB; } .bx.ok, .bx.edit, .bx.add { stroke: #16A34A; }
+  .bx:hover { fill: rgba(185,28,28,.08); }
+  .bx.sel { stroke: #B91C1C; stroke-width: 3; fill: rgba(185,28,28,.10); }
+  .picking .bx { pointer-events: none; opacity: .35; }
+  .link { stroke: #B91C1C; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .empty { padding: 40px 30px; color: var(--ink2); line-height: 1.9; max-width: 44em; margin: auto; }
+  .empty h2 { margin: 0 0 6px; font-size: 18px; color: var(--ink); }
+  /* 右：配對 */
+  .right { display: flex; flex-direction: column; min-height: 0; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 14px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink2); }
+  .head b { color: var(--ink); }
+  .rows { flex: 1; overflow: auto; padding: 6px 10px 20px; }
+  .rows h3 { margin: 14px 4px 5px; font-size: 13px; color: var(--ink2); }
+  .row { display: grid; grid-template-columns: 7.6em minmax(0, 9.5em) minmax(0, 1fr) auto; gap: 5px 8px; align-items: start; padding: 4px 8px; border: 1px solid transparent; border-radius: 9px; }
+  .row:hover { background: var(--surface); }
+  .row.sel { background: var(--surface); border-color: var(--seal); }
+  .chip { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; padding: 5px 0; white-space: nowrap; color: var(--c); }
+  .chip small { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .todo { --c: var(--s-todo); } .auto { --c: var(--s-auto); } .ok, .edit, .add { --c: var(--s-ok); } .no { --c: var(--s-no); }
+  .row textarea { width: 100%; font: inherit; font-size: 14px; line-height: 1.45; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; resize: none; field-sizing: content; min-height: 1.45em; }
+  .row.no textarea { text-decoration: line-through; color: var(--muted); }
+  .acts { display: flex; gap: 4px; }
+  .acts button { width: 30px; height: 28px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .acts button:hover { border-color: var(--seal); }
+  .more { grid-column: 2 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+  .more .btn { font-size: 12.5px; padding: 2px 9px; }
+  .sug { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr) auto; gap: 8px; padding: 5px 8px; font-size: 14px; border-radius: 8px; overflow-wrap: anywhere; }
+  .sug:hover { background: var(--surface); }
+  details summary { cursor: pointer; font-size: 13px; color: var(--ink2); margin: 14px 4px 5px; font-weight: 600; }
+  .foot { padding: 8px 14px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12.5px; color: var(--muted); }
+  kbd { font: 12px/1 ui-monospace, Consolas, monospace; border: 1px solid var(--line-strong); border-radius: 4px; padding: 1px 5px; background: var(--bg); color: var(--ink2); }
+  @media (max-width: 1100px) { body { height: auto; overflow: auto; } main { grid-template-columns: 1fr; } .viewer { height: 60vh; } .pages { max-height: 30vh; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span class="seal">印</span>PO / 發票辨識（PaddleOCR ＋ 可選 VLM 融合）</a>
+  <nav><a href="/">上傳辨識</a><a href="/review" class="on">確認配對</a></nav>
+</header>
+<div class="note" id="note" role="alert" hidden></div>
+<div class="bar">
+  <label class="drop" id="drop" tabindex="0"><input type="file" id="file" multiple accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp,.pdf" hidden><strong>上傳單據</strong>（可以一次選很多個；jpg / png / pdf）</label>
+  <span id="stat"></span><span class="sep"></span>
+  <a class="btn" href="/api/review/export.csv" title="直接採用的 ＋ 人確認、改過、補上的">匯出 CSV</a>
+  <a class="btn" href="/api/review/export.json">JSON</a>
+  <a class="btn" href="/api/review/export.csv?scope=all" title="包含待確認與刪掉的">全部（含待確認）</a>
+</div>
+<main>
+  <div class="pages" id="pages"></div>
+  <section class="mid">
+    <div class="tools" id="tools" hidden>
+      <button class="btn" data-z="-1" aria-label="縮小">−</button><button class="btn" data-z="1" aria-label="放大">＋</button><button class="btn" data-z="0">符合寬度</button>
+      <label><input type="checkbox" id="free" checked> 標出還沒用到的字</label><span class="sep"></span>
+      <button class="btn" id="del">刪除這頁</button><button class="btn" id="add">補一組 <kbd>A</kbd></button>
+    </div>
+    <div class="hint" id="hint" role="status" hidden></div>
+    <div class="viewer" id="viewer"></div>
+  </section>
+  <section class="right" id="right" hidden>
+    <div class="head"><span id="count"></span><span class="sep"></span>
+      <label title="關掉：這一頁不會放進訓練資料"><input type="checkbox" id="train"> 可以拿來訓練</label>
+      <button class="btn main" id="done"></button></div>
+    <div class="rows" id="rows"></div>
+    <div class="foot"><kbd>↑</kbd> <kbd>↓</kbd> 換一組　<kbd>Enter</kbd> 對　<kbd>X</kbd> 不是配對　<kbd>E</kbd> 改值　<kbd>K</kbd> 改標籤　<kbd>A</kbd> 補一組　<kbd>Ctrl</kbd>＋<kbd>Enter</kbd> 這頁確認完</div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), NS = "http://www.w3.org/2000/svg";
+const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+const sv = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const NAME = { todo: "？待確認", auto: "● 直接採用", ok: "✓ 已確認", edit: "✎ 已修改", add: "＋ 人工新增", no: "✗ 不是配對" };
+const WIDE = /[\u1100-\u115F\u2E80-\u303E\u3041-\uA4CF\uA960-\uA97F\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF01-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+let LIST = { docs: [], jobs: [] }, D = null, R = [], sel = -1, pick = null, zoom = 1, timer = 0, dirty = false, last = 0, poll = 0, off = false;
+
+async function api(u, o) { const r = await fetch(u, o); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `${r.status} ${r.statusText}`); return r.json(); }
+function note(m) { $("#note").hidden = !m; $("#note").textContent = m || ""; }
+
+/* ---------- 頁的清單 ---------- */
+async function refresh() {
+  clearTimeout(poll);
+  try { LIST = await api("/api/review"); } catch (e) { off = true; note("連不上伺服器，每 5 秒重試：" + e.message); poll = setTimeout(refresh, 5000); return; }
+  if (off) { off = false; note(""); }
+  if (LIST.missing) note("現在不能處理新的單據：" + LIST.missing);
+  const P = $("#pages"); P.replaceChildren();
+  for (const j of LIST.jobs) P.append(el("div", { className: "job" + (j.status === "error" ? " err" : ""), textContent: `${j.name}${j.n > 1 ? ` 第 ${j.n} 頁` : ""}：${j.status === "error" ? "失敗，" + j.error : j.stage + "…"}` }));
+  if (LIST.jobs.some(j => j.status === "error")) P.append(el("button", { className: "btn", textContent: "清掉失敗的", onclick: async () => { await api("/api/review/jobs", { method: "DELETE" }); refresh(); } }));
+  for (const d of LIST.docs) {
+    const b = el("button", { className: "pg" + (D && d.id === D.id ? " on" : ""), title: d.name, onclick: () => open_(d.id) }, el("span", { textContent: d.name }), el("small", { textContent: `第 ${d.n} 頁` }));
+    b.append(el("small", { className: d.done ? "n-ok" : d.todo ? "n-todo" : "", textContent: d.done ? "✓ 確認完" : d.todo ? `待確認 ${d.todo}` : "只剩看有沒有漏" }), el("small", { textContent: `${d.auto + d.ok + d.edit + d.add} 組` })); P.append(b);
+  }
+  const c = LIST.checked; $("#stat").textContent = c.pages ? `已確認 ${c.pages} 頁：直接採用的 ${c.auto} 組裡改掉 ${c.bad} 組${c.auto ? `（${(100 - 100 * c.bad / c.auto).toFixed(1)}% 對）` : ""}，補上 ${c.added} 組；每頁平均 ${Math.round(c.spent / c.pages)} 秒` : "";
+  if (LIST.jobs.some(j => j.status !== "error")) poll = setTimeout(refresh, 3000);
+  if (!D) LIST.docs.length ? open_((LIST.docs.find(d => !d.done) || LIST.docs[0]).id) : intro();
+}
+function intro() {
+  $("#viewer").replaceChildren(el("div", { className: "empty" }, el("h2", { textContent: "有把握的先用，其餘由你確認" }),
+    el("div", { textContent: `系統讀出每一組「標籤 → 值」，並給一個可靠度。${LIST.auto} 以上的直接採用，以下的列在最前面等你確認。` }),
+    el("div", { textContent: "直接採用的不保證全對：驗收時 100 組約錯 8 組，大約一半的單據裡至少有一組錯。金額、日期這些重要的請也看一眼。" }),
+    el("div", { textContent: "你要做的：對的按 Enter、錯的按 X 或直接改字、漏掉的在圖上點標籤再點值。" }),
+    el("div", { textContent: "處理在背景進行，一批最多 8 頁，平均一頁約一分半。單據和確認的結果只留在這台電腦。" })));
+}
+
+/* ---------- 打開一頁 ---------- */
+async function open_(id) {
+  await flush(); let x; try { x = await api("/api/review/" + id); } catch (e) { return note(e.message); }
+  D = x; pick = null; last = Date.now(); const top = p => (p.vb[0] || p.kb[0] || [0, 0])[1];
+  R = D.pairs.slice().sort((a, b) => (b.st === "todo") - (a.st === "todo") || top(a) - top(b)); sel = R.length ? 0 : -1;
+  $("#tools").hidden = $("#right").hidden = false; $("#train").checked = D.train;
+  const im = el("img", { src: `/api/review/${id}/page.jpg`, alt: "單據影像" }), g = sv("svg", { viewBox: `0 0 ${D.W} ${D.H}`, preserveAspectRatio: "none" }); g.addEventListener("pointerdown", down); g.addEventListener("pointerup", up);
+  $("#viewer").replaceChildren(el("div", { className: "stage", id: "stage" }, im, g)); fit(); draw(); rows(); refresh();
+}
+function fit() { const s = $("#stage"); if (s) s.style.width = Math.max(200, ($("#viewer").clientWidth - 24) * zoom) + "px"; }
+
+/* ---------- 影像上的框 ---------- */
+const over = (a, b) => { const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return w > 0 && h > 0 ? w * h / Math.max(1, Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))) : 0; };
+const rect = (b, c, f) => { const r = sv("rect", { x: b[0], y: b[1], width: Math.max(1, b[2] - b[0]), height: Math.max(1, b[3] - b[1]), class: c }); if (f) r.addEventListener("click", f); return r; };
+function draw() {
+  const g = $("#stage svg"); if (!g) return; g.replaceChildren(); g.setAttribute("class", ($("#free").checked ? "free " : "") + (pick ? "picking" : ""));
+  for (const s of segs()) { const r = rect(part(D.lines[s.i], s.a, s.b), "ln" + (s.un ? " un" : "")); r.append(sv("title", {})); r.lastChild.textContent = text(s); g.append(r); }
+  if (pick) for (const [L, c] of [[pick.K, "k"], [pick.V, "v"]]) for (const s of L) g.append(rect(part(D.lines[s.i], s.a, s.b), "ln " + c));
+  R.forEach((p, i) => { if (p.st === "no" && i !== sel) return; const s = i === sel ? " sel" : ""; for (const b of p.kb) g.append(rect(b, `bx key ${p.st}${s}`, () => choose(i, true))); for (const b of p.vb) g.append(rect(b, `bx ${p.st}${s}`, () => choose(i, true))); });
+  const p = R[sel]; if (p && p.kb[0] && p.vb[0] && !pick) { const m = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [a, b] = [m(p.kb[0]), m(p.vb[0])]; g.append(sv("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: "link" })); }
+  const n = segs().filter(s => s.un).length, end = !pick && !D.done && !R.some(p => p.st === "todo"); $("#hint").hidden = !pick && !end;
+  if (end) $("#hint").textContent = `待確認的都看完了。虛線框是還沒用到的字（${n} 段）：有漏掉的就點一下補上，沒有就按 Ctrl＋Enter 完成這頁。`;
+  if (pick) $("#hint").textContent = pick.step === "key" ? "點標籤的字；只要一部分就拖曳過去（標籤有好幾行：按住 Shift 連點，再按 Enter）　Esc 取消" : pick.V.length ? "值還有下一行就繼續點，按 Enter 完成　Esc 取消" : "再點值的字，或拖曳選一部分　Esc 取消";
+}
+function show(p) {
+  const v = $("#viewer"), s = $("#stage"), b = [...p.kb, ...p.vb]; if (!b.length || !s) return; const z = s.clientWidth / D.W, y = Math.min(...b.map(x => x[1])) * z + s.offsetTop, x = Math.min(...b.map(q => q[0])) * z + s.offsetLeft, y1 = Math.max(...b.map(q => q[3])) * z + s.offsetTop;
+  if (y < v.scrollTop + 20 || y1 > v.scrollTop + v.clientHeight - 20) v.scrollTop = Math.max(0, (y + y1 - v.clientHeight) / 2); if (x < v.scrollLeft || x > v.scrollLeft + v.clientWidth - 60) v.scrollLeft = Math.max(0, x - 60);
+}
+
+/* ---------- 配對清單 ---------- */
+function count() { const n = s => R.filter(p => p.st === s).length, t = n("todo"); $("#count").replaceChildren("待確認 ", el("b", { textContent: t }), `　直接採用 ${n("auto")}　確認過 ${n("ok") + n("edit") + n("add")}　不是 ${n("no")}`); $("#done").textContent = D.done ? "已確認完（重新打開）" : "這頁確認完"; $("#done").disabled = !D.done && t > 0; $("#done").title = t ? "還有待確認的組" : ""; }
+function row(p, i) {
+  const t = (k, n) => el("textarea", { rows: 1, value: p[k], spellcheck: false, ariaLabel: n, onfocus: () => choose(i), oninput: e => { p[k] = e.target.value.replace(/\n/g, " "); if (p.st !== "add") p.st = same(p) ? (p.st === "edit" ? "ok" : p.st) : "edit"; narrow(p, k); paint(i); change(); } });
+  const e = el("div", { className: "row", onclick: x => { if (!x.target.closest("button, textarea")) choose(i); } }, el("div", { className: "chip" }), t("key", "標籤"), t("value", "值"),
+    el("div", { className: "acts" }, el("button", { textContent: "✓", title: "對（Enter）", ariaLabel: "對", onclick: () => mark(i, "ok") }), el("button", { textContent: "✗", title: "不是配對（X）", ariaLabel: "不是配對", onclick: () => mark(i, "no") })));
+  e.append(el("div", { className: "more" }, el("button", { className: "btn", textContent: "在圖上重選標籤", onclick: () => repick(i, "key") }), el("button", { className: "btn", textContent: "在圖上重選值", onclick: () => repick(i, "value") }))); return e;
+}
+function paint(i) {
+  const e = $("#rows").querySelectorAll(".row")[i], p = R[i]; if (!e) return; e.className = `row ${p.st}` + (i === sel ? " sel" : ""); e.lastChild.hidden = i !== sel;
+  e.firstChild.replaceChildren(NAME[p.st], el("small", { textContent: p.q == null ? "" : (Math.floor(p.q * 100) / 100).toFixed(2), title: "可靠度" })); const [a, b] = e.querySelectorAll("textarea"); if (a.value !== p.key) a.value = p.key; if (b.value !== p.value) b.value = p.value; count();
+}
+function rows() {
+  const L = $("#rows"); L.replaceChildren(); let t = null;
+  R.forEach((p, i) => { const h = p.first ?? (p.first = p.st === "todo"); if (h !== t) { t = h; L.append(el("h3", { textContent: h ? "待確認" : "其他" })); } L.append(row(p, i)); }); R.forEach((_, i) => paint(i)); more(); count();
+}
+function more() {
+  $("#more")?.remove(); const M = D.more.filter(m => !R.some(p => p.key === m.key && p.value === m.value)); if (!M.length) return;
+  $("#rows").append(el("details", { id: "more", open: !!D.openMore, ontoggle: e => { D.openMore = e.target.open; } }, el("summary", { textContent: `可能漏掉的 ${M.length} 組（系統沒把握，大約每 4 到 5 組有 1 組對）` }),
+    ...M.map(m => el("div", { className: "sug" }, el("span", { textContent: m.key }), el("span", { textContent: m.value }), el("button", { className: "btn", textContent: "加入", onclick: () => insert({ key: m.key, value: m.value, kb: m.kb, vb: m.vb }) })))));
+}
+function choose(i, scroll) { if (i === sel && !scroll) return; const o = sel; sel = i; paint(o); paint(i); draw(); if (R[i]) { show(R[i]); if (scroll) $("#rows").querySelectorAll(".row")[i]?.scrollIntoView({ block: "nearest" }); } }
+const same = p => p.i != null && D.sys[p.i].key === p.key.trim() && D.sys[p.i].value === p.value.trim();
+function mark(i, st) { const p = R[i]; if (!p) return; p.st = st === "no" ? "no" : p.i == null ? "add" : same(p) ? "ok" : "edit"; change(); next(i); }
+function next(i) { document.activeElement?.blur?.(); let j = R.findIndex((p, k) => k > i && p.st === "todo"); if (j < 0) j = R.findIndex(p => p.st === "todo"); paint(i); if (j < 0) draw(); else choose(j, true); }
+function insert(p) { R.splice(Math.max(0, sel), 0, { q: null, i: null, st: "add", first: R[sel]?.first ?? false, ...p }); sel = Math.max(0, sel); change(); rows(); draw(); choose(sel, true); }
+
+/* ---------- 在圖上選字（一段 = {i 第幾行, a 起, b 迄, un 還沒用到}） ---------- */
+const xs = l => { const w = [...l.text].map(x => WIDE.test(x) ? 2 : 1), t = w.reduce((a, b) => a + b, 0) || 1; let a = 0; return [l.box[0], ...w.map(v => l.box[0] + (l.box[2] - l.box[0]) * (a += v) / t)]; };
+const part = (l, a, b) => { const x = xs(l); return [x[a], l.box[1], x[b], l.box[3]].map(v => +v.toFixed(1)); };
+const text = s => [...D.lines[s.i].text].slice(s.a, s.b).join(""), same2 = (s, q) => s.i === q.i && s.a === q.a && s.b === q.b;
+const join = T => T.reduce((a, b) => a + (a && !(WIDE.test(a.at(-1)) && WIDE.test(b[0])) ? " " : "") + b, "");
+function trim(i, a, b) { const c = [...D.lines[i].text]; while (a < b && /[\s:：]/.test(c[a])) a++; while (b > a && /[\s:：]/.test(c[b - 1])) b--; return { i, a, b }; }
+function segs() {        /* 每一行切成用到的和還沒用到的段 */
+  const B = R.filter(p => p.st !== "no").flatMap(p => [...p.kb, ...p.vb]), S = [];
+  D.lines.forEach((l, i) => {
+    const c = [...l.text], x = xs(l), H = B.filter(b => Math.min(b[3], l.box[3]) - Math.max(b[1], l.box[1]) > .5 * Math.min(b[3] - b[1], l.box[3] - l.box[1])), u = c.map((_, k) => { const m = (x[k] + x[k + 1]) / 2; return H.some(b => m > b[0] && m < b[2]); });
+    for (let a = 0, b; a < c.length; a = b) { b = a + 1; while (b < c.length && u[b] === u[a]) b++; const s = trim(i, a, b); if (s.a < s.b) S.push({ ...s, un: !u[a] && /[\p{L}\p{N}]/u.test(text(s)) }); }
+  }); return S;
+}
+function cut(s, k, v) { const l = D.lines[s.i], p = trim(s.i, s.a, k), q = trim(s.i, v, s.b); return p.a < p.b && q.a < q.b ? { key: text(p), value: text(q), kb: [part(l, p.a, p.b)], vb: [part(l, q.a, q.b)] } : null; }
+function split(s) {      /* 「標籤：值」在同一段（10:22 這種時間不算） */
+  const c = [...D.lines[s.i].text]; for (let k = s.a + 1; k < s.b - 1; k++) if (/[:：]/.test(c[k]) && !/\d/.test(c[k - 1])) return cut(s, k, k + 1); return null;
+}
+function halve(s) {      /* 沒有冒號 → 從第一個數字前面切；沒有數字 → 最後一個空白 */
+  const c = [...D.lines[s.i].text]; let k = c.findIndex((x, i) => i > s.a && i < s.b && /\d/.test(x) && !/[\d.,]/.test(c[i - 1])); if (k < 0) k = c.slice(0, s.b).lastIndexOf(" "); if (k <= s.a) k = Math.ceil((s.a + s.b) / 2); return cut(s, k, k);
+}
+function narrow(p, k) {  /* 改過的字如果是那一行的一部分 → 框跟著縮到那一段 */
+  const f = k === "key" ? "kb" : "vb", t = p[k].trim(); if (p[f].length !== 1 || !t) return; const l = D.lines.find(l => over(p[f][0], l.box) > .8 && l.text.includes(t)); if (l) { const a = [...l.text.slice(0, l.text.indexOf(t))].length; p[f] = [part(l, a, a + [...t].length)]; draw(); }
+}
+let press = null;
+const at = e => { const b = $("#stage svg").getBoundingClientRect(); return [(e.clientX - b.left) * D.W / b.width, (e.clientY - b.top) * D.H / b.height]; };
+function down(e) { if (e.button === 0 && (pick || !e.target.classList.contains("bx"))) { press = [...at(e), e.clientX]; e.preventDefault(); } }
+function up(e) {
+  if (!press) return; const [x0, y0, c0] = press, [x1] = at(e); press = null; const i = D.lines.findIndex(l => x0 >= l.box[0] - 2 && x0 <= l.box[2] + 2 && y0 >= l.box[1] && y0 <= l.box[3]); if (i < 0) return;
+  const x = xs(D.lines[i]), n = x.length - 1, k = v => { const j = x.findIndex(q => q > v); return j < 0 ? n - 1 : Math.max(0, j - 1); };
+  if (Math.abs(e.clientX - c0) > 6) { const s = trim(i, k(Math.min(x0, x1)), k(Math.max(x0, x1)) + 1); if (s.a < s.b) seg(s, e.shiftKey, true); }
+  else { const j = k(x0), s = segs().find(s => s.i === i && j >= s.a && j < s.b); if (s) seg(s, e.shiftKey); }
+}
+function seg(s, shift, drag) {
+  if (!pick) pick = { kind: "add", step: "key", K: [], V: [] }; const add = pick.kind === "add", tog = L => L.some(q => same2(q, s)) ? L.filter(q => !same2(q, s)) : [...L, s];
+  if (pick.step === "key") {
+    if (add && !shift && !drag && !pick.K.length) { const x = split(s); if (x) { pick = null; insert(x); return; } }
+    pick.K = tog(pick.K); if (!shift && pick.K.length) { if (add) pick.step = "value"; else return finish(); }
+  } else if (add && !pick.V.length && pick.K.length === 1 && same2(pick.K[0], s)) { const x = halve(s); if (x) { pick = null; insert(x); return; } }
+  else pick.V = tog(pick.V);
+  draw();
+}
+function repick(i, step) { choose(i); pick = { kind: "fix", step, K: [], V: [], p: R[i] }; draw(); }
+function finish() {
+  const x = pick, t = S => join(S.map(text)), b = S => S.map(s => part(D.lines[s.i], s.a, s.b)); if (!x) return;
+  if (x.kind === "add") { if (x.step === "key" && x.K.length) { x.step = "value"; draw(); return; } if (!x.K.length || !x.V.length) return; pick = null; insert({ key: t(x.K), value: t(x.V), kb: b(x.K), vb: b(x.V) }); return; }
+  const S = x.step === "key" ? x.K : x.V; if (!S.length) return; pick = null; const p = x.p, s = S.length === 1 ? split(S[0]) : null, k = x.step === "key";
+  p[k ? "key" : "value"] = s ? s[k ? "key" : "value"] : t(S); p[k ? "kb" : "vb"] = s ? s[k ? "kb" : "vb"] : b(S); if (p.st !== "add") p.st = "edit"; change(); paint(sel); draw();
+}
+
+/* ---------- 存檔 ---------- */
+function spend() { const n = Date.now(); D.spent += Math.min(n - last, 30000) / 1000; last = n; }      /* 停下來超過 30 秒不算 */
+function change() { spend(); if (D.done) D.done = false; dirty = true; count(); clearTimeout(timer); timer = setTimeout(flush, 600); }
+async function flush() {
+  clearTimeout(timer); if (!dirty || !D) return true; dirty = false; const body = JSON.stringify({ pairs: R.map(({ key, value, kb, vb, i, st }) => ({ key, value, kb, vb, i, st })), done: D.done, train: D.train, spent: D.spent });
+  try { await api("/api/review/" + D.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60000 }); note(""); refresh(); return true; }
+  catch (e) { dirty = true; note("沒有存成功：" + e.message); return false; }
+}
+async function done() {
+  if (!D) return; if (R.some(p => p.st === "todo") && !D.done) return note("還有待確認的組"); spend(); D.done = !D.done; dirty = true; count(); if (!await flush()) { D.done = !D.done; count(); return; }
+  await refresh(); if (D.done) { const n = LIST.docs.find(d => !d.done); if (n) open_(n.id); else note("全部確認完了"); }
+}
+
+/* ---------- 事件 ---------- */
+async function upload(F) {
+  if (!F.length) return; const f = new FormData(); for (const x of F) f.append("files", x); note("");
+  try { await api("/api/review/upload", { method: "POST", body: f }); } catch (e) { note(e.message); } refresh();
+}
+$("#file").onchange = e => { upload([...e.target.files]); e.target.value = ""; };
+const dz = $("#drop"); dz.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file").click(); } };
+addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("over"); }); addEventListener("dragleave", () => dz.classList.remove("over")); addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("over"); upload([...e.dataTransfer.files]); });
+$("#tools").addEventListener("click", e => { const z = e.target.dataset.z; if (z != null) { zoom = +z ? Math.min(5, Math.max(.4, zoom * (+z > 0 ? 1.25 : .8))) : 1; fit(); if (R[sel]) show(R[sel]); } });
+$("#free").onchange = draw; $("#add").onclick = () => { pick = { kind: "add", step: "key", K: [], V: [] }; draw(); }; $("#done").onclick = done;
+$("#train").onchange = e => { D.train = e.target.checked; dirty = true; flush(); };
+$("#del").onclick = async () => { if (!confirm("刪掉這一頁的影像和確認結果？")) return; dirty = false; try { await api("/api/review/" + D.id, { method: "DELETE" }); } catch (e) { return note(e.message); } D = null; R = []; $("#tools").hidden = $("#right").hidden = true; refresh(); };
+addEventListener("resize", fit); addEventListener("beforeunload", e => { if (dirty) { flush(); e.preventDefault(); } });
+addEventListener("keydown", e => {
+  if (!D || e.isComposing) return; const t = e.target, typing = t.matches("textarea"); if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); done(); return; } if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "Escape") { if (pick) { pick = null; draw(); } else if (typing) t.blur(); return; }
+  if (e.key === "Enter" && pick) { e.preventDefault(); finish(); return; } if (e.key === "Enter" && (typing || !t.closest("button, a, label, summary"))) { e.preventDefault(); mark(sel, "ok"); return; } if (typing) return;
+  const ta = () => $("#rows").querySelectorAll(".row")[sel]?.querySelectorAll("textarea"), k = e.key.toLowerCase();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = sel + (e.key === "ArrowDown" ? 1 : -1); if (R[n]) choose(n, true); }
+  else if (k === "x" || e.key === "Delete") mark(sel, "no"); else if (k === "e") { e.preventDefault(); ta()?.[1].focus(); } else if (k === "k") { e.preventDefault(); ta()?.[0].focus(); } else if (k === "a") $("#add").click();
+});
+refresh();
+</script>
+</body>
+</html>
