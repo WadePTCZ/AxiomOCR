@@ -1,5 +1,5 @@
 """[Phase 34] 把 Phase 33 第三輪的主系統打包成 output/E4_constraint_solver/kv_phase33/（和 kv_neural_NEW/ 一樣，跟著 E4 模型庫發佈）。
-python -I deploy/make_kv33.py [來源資料夾，預設 D:/p33]
+python -I deploy/make_kv33.py <來源資料夾>        （2026-12-27 用 D:/p33 做過一次；來源的 .pt 已經清掉，張量和這裡的 .safetensors 逐位元相同）
 資料夾的排法 = phase33_results 的程式用的環境變數 P33：runs/（兩個編碼器）、nb/（驗證器）、recft/final/（讀字模型）、tw/（欄位名稱表與字典）、models/（底模，要自己下載）。
 權重只換容器（.pt → .safetensors），每個張量逐位元相同；cfg.json 的底模改成相對路徑；cjk_words.json = lexfix33.lexicon() 的結果（原本要讀不公開的訓練答案）。"""
 import hashlib
@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 PROJ = Path(__file__).resolve().parent.parent
-SRC = Path(sys.argv[1] if len(sys.argv) > 1 else "D:/p33")
+SRC = Path(sys.argv[1])
 OUT = PROJ / "output" / "E4_constraint_solver" / "kv_phase33"
 BASE = {"mmBERT-base": ("jhu-clsp/mmBERT-base", "MIT"), "EuroBERT-2.1B": ("EuroBERT/EuroBERT-2.1B", "Apache-2.0")}
 COPY = ["nb/ver_final.pkl", "recft/final/PP-OCRv6_medium_rec.onnx", "recft/final/PP-OCRv6_medium_det.onnx", "recft/final/ch_RepSVTR_rec.onnx", "tw/labels33.json", "tw/lat_words.json"]

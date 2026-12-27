@@ -30,7 +30,7 @@ def _load():
     try:
         d = kv_neural.model_dir()
         if d is None:
-            raise FileNotFoundError("找不到模型資料夾 kv_neural_D4（KV_NEURAL_DIR 或 output/E4_constraint_solver/kv_neural_D4）")
+            raise FileNotFoundError("找不到模型資料夾 kv_neural_NEW（KV_NEURAL_DIR 或 output/E4_constraint_solver/kv_neural_NEW）")
         PRED["m"] = kv_neural.Predictor(d)
         STATE.update(state="ready", device=str(PRED["m"].dev), load_s=PRED["m"].load_s)
     except Exception as e:                                # noqa: BLE001

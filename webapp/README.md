@@ -182,12 +182,24 @@ python build_registry.py BGMOPEN1.csv
 
 | 項目 | 做法 | 開關 / 預設 |
 |---|---|---|
-| key → value 連結器 | `kv_neural.py`：每頁的 OCR 段落 → 兩個模型的配對機率平均 → 只留判成 key → 值的配對 → 每個值取最可能的 key（≥ 0.5）→ **規則的配對都保留、模型只補規則沒用到的 key / 值**（`how = "neural"`）；取代 Phase 22 的梯度提升樹（原本只在「其他」類）。固定欄位不動。**非商業**（訓練資料的授權） | `KV_NEURAL=1`（預設）/ `0`（退回梯度提升樹）；`KV_NEURAL_MODEL=NEW`（預設，固定；沒有 NEW 就不開連結器）/ `D4` / `auto`（NEW，沒有就 D4）；`KV_NEURAL_DEVICE=auto`（GPU 空的記憶體 ≥ 3.5 GB 才用 GPU）/ `cpu` / `cuda`；`KV_NEURAL_MODE=auto`（有 torch 就同程序，否則 worker）/ `inproc` / `worker`；`KV_NEURAL_PORT=8003`；`KV_NEURAL_DIR`（模型資料夾） |
+| key → value 連結器 | `kv_neural.py`：每頁的 OCR 段落 → 兩個模型的配對機率平均 → 只留判成 key → 值的配對 → 每個值取最可能的 key（≥ 0.5）→ **規則的配對都保留、模型只補規則沒用到的 key / 值**（`how = "neural"`）；取代 Phase 22 的梯度提升樹（原本只在「其他」類）。固定欄位不動。**非商業**（訓練資料的授權） | `KV_NEURAL=1`（預設）/ `0`（退回梯度提升樹）；`KV_NEURAL_MODEL=NEW`（預設，固定；沒有 NEW 就不開連結器）；`KV_NEURAL_DEVICE=auto`（GPU 空的記憶體 ≥ 3.5 GB 才用 GPU）/ `cpu` / `cuda`；`KV_NEURAL_MODE=auto`（有 torch 就同程序，否則 worker）/ `inproc` / `worker`；`KV_NEURAL_PORT=8003`；`KV_NEURAL_DIR`（模型資料夾） |
 | NEW（固定） | `output/E4_constraint_solver/kv_neural_NEW/`：ENS(M1+M2)+ser —— M1 = LiLT 多工、M2 = GeoLayoutLM-large，用 13 個資料集的 OCR 段落訓練（PROTOCOL7，phase32_results/）。test：10 個完整標註資料集的連結平均 +3.5 [+2.7, +4.4]（vs D4；收據 / 發票大幅較好、XFUND 表單稍差） | — |
-| D4 | `output/E4_constraint_solver/kv_neural_D4/`：Phase 30R 的 ENS(C4+B2)+ser（XFUND 訓練）；只在本機部署包，Hugging Face 只放 NEW | `KV_NEURAL_MODEL=D4` |
+| D4（已被 NEW 取代） | Phase 30R 的 ENS(C4+B2)+ser（XFUND 訓練）；權重 2026-12-27 已刪除，要用得以 `phase30r_results/` 的程式重新訓練 | — |
 | worker | `kv_neural_worker.py`：部署包在 GPU 模式時網頁程序是 `runtime/py312gpu`（沒有 torch）→ 模型在另一個程序（`runtime/py312`，`VLM_PYTHON`），第一次用到才啟動；`release_engine` 與 stop 時關掉 | — |
 | 結果（使用者的 19 份發票，E4full KV） | 關 29.0% → D4 40.9% → **NEW 44.3%**（NEW − 關 +15.4 [+4.6, +21.4]、97 項變好 / 2 項變差）；固定欄位不變；GPU 上與評估過的模型逐對相同；每頁 GPU 約 0.2–0.3 s | — |
 | PaddleOCR | paddleocr / paddlex 3.7 → **3.8.0**（傳統 OCR 的程式沒變；13 頁回歸逐字相同）。PaddleOCR-VL-1.8、文件前處理、印章辨識評估過，都沒有放進管線（findings §3a） | — |
+
+## Phase 34–35（2026-12-27）：Phase 33 的配對系統（`kv33.py`）
+
+| 項目 | 做法 | 開關 / 預設 |
+|---|---|---|
+| `kv33.py` | 一批影像 → 每頁的配對與可靠度 q：讀字（微調過的 PP-OCRv6 ＋ 兩種 CTC 讀法投票）→ mmBERT-base ＋ EuroBERT-2.1B（LoRA）→ 驗證器。不用 VLM、不用語言模型、不用 NVIDIA 顯示卡；每一步是另一個程序（`phase33_results/` 的程式，和驗收時相同）。一次只跑一批（首頁和確認頁共用一把鎖） | `KV33_DIR`、`KV33_PY`、`KV33_DEV=xpu`（預設；沒有 Intel 顯示晶片的環境時用 CPU）/ `cpu` |
+| 確認配對頁 | `/review`（`review.py`）：可靠度 ≥ 0.8 直接採用，其餘由人確認 | `REVIEW_LAN=0` |
+| 首頁的清單 | `schema["pairs"]`（「文件上所有的 key → value」）= `kv33.merge`：新系統的配對（`how = "kv33"`、`score` = q）＋ 規則的「依內容判型」與「勾選框」（值已經有的不重複）。所有頁的 E1–E4 跑完先顯示，再放掉 PaddleOCR、8 頁一批配對、更新清單 → 之後才是 E5 / E6 | `KV33=1`（預設）/ `0`；缺 `phase33_results/`、模型或 Python → 連結器 NEW（`kv_neural.py`）；配對失敗 → 那一批退回 NEW，`summary["kv33_error"]` 寫原因 |
+| 不變的部分 | 核銷固定欄位（`slots`）、品項（`items`）都由規則產生，和換之前逐頁相同（56 頁） | — |
+| 同一頁每次的可靠度 | 配對時同一頁看四次再平均，其中三次把整頁平移、縮放一點並抖動每個框，種子是頁的編號（`enc33.predict`）：首頁固定用 p0、p1…→ 同一份檔案每次結果相同；確認頁的編號是亂數 → 會差一點 | — |
+| 結果（使用者的兩組單據，19 ＋ 24 份、其中 9 份重複；PROTOCOL11，只計分一次） | 清單 F1：發票 48.8 → 55.7、台灣單據 49.0 → 57.2，兩組平均 +7.5 [2.6, 14.7]；精確 65.2 → 87.7、60.6 → 85.9；召回 39.0 → 40.8、41.2 → 42.8（差的區間包含 0） | — |
+| 速度（開發機，CPU ＋ Intel 內建顯示晶片） | 一頁的文件：固定欄位約 15 秒，配對再 2–4 分鐘（開機後的第一次最久）；8 頁一批平均每頁約 40 秒，字很多的報表約 100 秒；可用記憶體最多少約 13 GB | — |
 
 ## 電子發票 QR Code（2026-11-28 新增，`einvoice_qr.py`）
 
@@ -223,8 +235,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\pip install --no-deps -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu130
 ```
 
-`requirements-lock.txt` 裡的 torch 指向本機的 wheel 檔。
-- 沒有那個檔案時，把那一行換成 `torch==2.14.1`，從上面的 cu130 index 安裝。
+- torch、torchvision 是 CUDA 13.0 版（`+cu130`），從上面的 index 下載。
 - `requirements.txt` 是精簡版的直接相依清單。
 
 決策模型權重第一次會從 Hugging Face 下載 `h2oai/h2o-lightning-4b`（約 9 GB）。`app.py` 預設離線（`HF_HUB_OFFLINE=1`），所以第一次下載前要先執行：

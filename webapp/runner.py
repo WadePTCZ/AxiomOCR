@@ -873,7 +873,8 @@ class Pipeline:
             res["einvoice_qr"] = qr
         _key_alts(self.engine, img, res)
         _checkboxes(img, res)
-        _kv_neural(img, res)                                 # [Phase 32] rules+NEW（每頁算一次；之後 E5 / E6 重算 schema 時沿用）
+        if not plan.get("kv33"):                             # [Phase 35] 新系統（kv33.py）等所有頁都跑完再一起配對（app.worker）→ 這裡不跑舊的連結器
+            _kv_neural(img, res)                             # [Phase 32] rules+NEW（每頁算一次；之後 E5 / E6 重算 schema 時沿用）
         summary["plan"] = plan                               # [Phase 16] 這份文件實際跑了哪些方法 / 模組（網頁依此顯示分頁）
         # 領域知識層（Phase 12，零 VLM / 零 LLM）：固定字詞、日期文法、標籤無關的算術、統編查財政部營業登記、已知買受人
         if plan["kb"] and plan["upto"] == "E4":               # 知識層是 E4 的一部分（E4K）；只跑到 E1b 或網頁關掉時不套用

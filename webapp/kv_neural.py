@@ -1,7 +1,7 @@
 """[Phase 32] 學習的 key → value 連結器（rules+X = 規則的配對先放，X 只補規則沒用到的 key / 值）。兩組模型，資料夾的 manifest.json 寫明權重檔：
 NEW = ENS(M1+M2)+ser@0.5（預設；E4_constraint_solver/kv_neural_NEW/）：Phase 32 用 13 個資料集的 OCR 段落訓練（PROTOCOL7）——
   M1 = LiLT ＋ 角色頭 ＋ 欄位頭（部署沒用到）＋ GeoLayoutLM 關係頭、M2 = GeoLayoutLM-large；test 的連結平均 +3.5 [+2.7, +4.4]（vs D4）。
-D4 = ENS(C4+B2)+ser@0.5（KV_NEURAL_MODEL=D4；E4_constraint_solver/kv_neural_D4/，見其中的 MODEL_CARD.md）：
+D4 = ENS(C4+B2)+ser@0.5（KV_NEURAL_MODEL=D4；權重 2026-12-27 已刪除，E4_constraint_solver/kv_neural_D4/ 有檔案時才能用）：
   C4 = LiLT（lilt-infoxlm-base，MIT）＋ GeoLayoutLM 的關係頭（CRP ＋ RFE）＋ 段落類型；XFUND 7 語 train 的標註實體訓練（phase30r_results/re30r.py）
   B2 = GeoLayoutLM-large（Apache-2.0，原始碼放在 third_party/geolayoutlm，未修改）全模型微調；XFUND-zh train（phase30r_results/geo30r.py）
 流程（與 Phase 30R 的 e2e30r.py ＋ score30r.py 逐步相同）：

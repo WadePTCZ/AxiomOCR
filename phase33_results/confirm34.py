@@ -1,5 +1,5 @@
 """[Phase 34] 確認頁（webapp/review.py）確認過的單據 → 訓練資料（和其他訓練檔相同的格式，直接加進 run/e5.sh 的 MORE）。
-python -I confirm34.py [--data ../webapp/review_data] --out D:/p33/confirm/train.jsonl
+python -I confirm34.py [--data ../webapp/review_data] --out p33/confirm/train.jsonl
 只用「這一頁確認完」而且「可以拿來訓練」的頁。每一組的框（系統給的，或人在圖上點的）→ 文字行的第幾個字到第幾個字（block34.spans）→ 標籤、值、連結；
 一個標籤配好幾個值 = 同一個實體；沒有任何一組用到的字 = 其他（整頁都確認過，所以可以當反例）。人改過的字不會寫回去：模型實際會看到的是讀出來的字。
 兩組搶同一段字 → 只留一組（人確認過的優先），另一組不放，並列在統計裡。

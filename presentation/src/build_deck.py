@@ -89,7 +89,7 @@ def part0():
     r = rect(s, 0.9, 1.25, 0.75, 0.75, fill=SEAL, radius=0.16); shape_text(r, "印", size=22, color=WHITE, bold=True)
     text(s, 0.9, 2.2, 11.6, 1.6, ["AxiomOCR：零 VLM 的台灣單據 OCR", "PaddleOCR × 約束求解 × 領域知識（E1–E6）"],
          size=38, bold=True, color=WHITE, line=1.05, space=4)
-    text(s, 0.9, 3.95, 11.4, 0.9, "完整實驗報告（Phase 1–33）：目標、方法、架構、每一步的取捨與理由、預期與實際結果、統計檢定；"
+    text(s, 0.9, 3.95, 11.4, 0.9, "完整實驗報告（Phase 1–35）：目標、方法、架構、每一步的取捨與理由、預期與實際結果、統計檢定；"
          "外部文件解析模型評估、零 VLM 領域知識層、部署、跨格式 key → value 配對、沒看過的國內外單據驗收", size=16, color="CBD5E0")
     for i, (big, small) in enumerate([("140 頁 / 3,340 欄位", "合成台灣 PO 基準集（紅章、格線、手寫、退化）"),
                                        ("師大 10 張 / 182 欄位", "真實核銷單據：手寫發票、收銀機、電子發票、收據、郵局證明單"),
@@ -178,7 +178,7 @@ def part0b():
              ("Phase 23", "零 VLM KV", "行重組\n一圖多張\n車票判型", B23.timeline_result()),
              ("Phase 30R", "復現 30", "LiLT ＋\nGeoLayoutLM\n集成、VLM", B30R.timeline_result()),
              ("Phase 32", "全部資料", "3.8.0\n部署 D4\nOCR 段落\n訓練", B32.timeline_result()),
-             ("Phase 33", "驗收", f"沒看過的\n單據、嚴格\n不用 VLM\n{'三' if B33.V3 else '兩'}輪驗收", B33.timeline_result())]
+             ("Phase 33–35", "驗收＋上線", f"{'三' if B33.V3 else '兩'}輪驗收\n不用 VLM\n首頁改用\n新系統", B33.timeline_result())]
     step, bw = 0.532, 0.496                               # 23 格：0.55 + 22 × 0.532 + 0.496 = 12.75
     for i, (ph, cells, what, res) in enumerate(steps):
         x = 0.55 + i * step
@@ -205,7 +205,7 @@ def part0b():
         "Phase 20：台灣發票收據 15 張、地址行排序器、key 分類器、以金額為錨點的明細、LiLT 店名行、營養標示論文的行聚類；結果在 phase20_results/。",
         "Phase 21：沒看過的台灣測試集（Commons 40 張，兩版凍結各跑一次）、key 讀錯的容錯、低解析度放大、勾選框、部署量測、AxiomOCR 發佈；結果在 phase21_results/。",
         "Phase 22：環境檢驗報告逐階段追查、計分稽核（嚴格重算）、熱力圖、決策模型重評、根因修正 ＋ 學習的連結器、第二批測試集；結果在 phase22_results/。",
-        "Phase 23 / 30R / 32：零 VLM 行重組；復現 Phase 30（LiLT ＋ GeoLayoutLM）；全部資料集的 OCR 段落訓練與部署（phase23 / 30r / 32_results/）。Phase 33：三輪驗收（phase33_results/）。",
+        "Phase 23 / 30R / 32：零 VLM 行重組；復現 Phase 30（LiLT ＋ GeoLayoutLM）；全部資料集的 OCR 段落訓練與部署。Phase 33–35：三輪驗收、確認頁、首頁改用新系統（phase23–35_results/）。",
     ], size=9), space=0.5)
 
     s = S("目錄", "0")

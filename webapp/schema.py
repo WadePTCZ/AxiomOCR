@@ -1226,6 +1226,9 @@ def extract_schema(res: Dict[str, Any], s: str) -> Dict[str, Any]:
     if isinstance(res.get("kv_neural"), dict):            # [Phase 32] rules+X：梯度提升樹的配對換成學習的連結器補的配對（kv_neural.fill；
         from kv_neural import fill                        #   固定欄位不變——補的配對 slot = other，在這之前的欄位邏輯都沒有改）
         kv_out = fill(kv_out, res["kv_neural"])
+    if res.get("kv33") is not None:                      # [Phase 35] 新系統（kv33.py）的配對取代這份清單；固定欄位與品項不變
+        from kv33 import merge
+        kv_out = merge(kv_out, res["kv33"])
     return _jsonable({"category": category, "doc_type": doc_type, "system": s, "slots": out_slots, "items": items_out,
                       "checks": checks, "missing": missing, "issues": len(issues), "text": text, "template": tmpl, "pairs": kv_out})
 

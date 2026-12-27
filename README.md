@@ -32,6 +32,7 @@ E3  依欄位型別限定字元集的 CTC 解碼 ＋ N-best 候選
 E4  約束求解：數量 × 單價 = 金額、Σ = 小計、稅 5%、總計、統編檢核碼、日期、大寫 = 總計
     → 領域知識層 K1–K9（財政部營業登記、街道表、已知買受人、日期文法；只選擇 / 推導、不生成）
     → 通用 key → value 配對（kv_link：多語詞庫 ＋ 幾何 ＋ key 讀錯容錯）→ 核銷固定欄位（schema）
+    → 「文件上所有的 key → value」清單：Phase 33 的配對系統（Phase 35 起；KV33=0 或沒有它的模型 → 連結器 NEW）
     → 國外單據：欄位角色排序器（梯度提升樹）、店名行排序器（LiLT）、地址行排序器、明細錨點
   ▼                                                                 ← E1–E4：零 VLM、零 LLM（部署包預設）
 E5  決策模型 H2O-Lightning-4B：知識層之後仍有歧義的欄位，把候選列成選項取機率（只挑選、不生成）
@@ -78,7 +79,20 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 - 三輪的單據不同，分數不能當成進步或退步。答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。第一輪的讀字還用了一個 VLM 當第二讀者，之後就拿掉了；訓練用的弱標籤有一部分是語言模型標的。
 - 人的參考線約 82：同一批英文表單（FUNSD）的三個標註版本兩兩互比，平均 F1 82.1。
 - **有把握的部分可以先用**：第三輪 q ≥ 0.8 的輸出精確 91.5%、拿得到 43.3% 的答案。漏掉的答案有一半以上是字讀對了、但模型沒有提出來。
-- **首頁的 E4 沒有換成這套**（仍然用連結器 `kv_neural_NEW/`）；網頁的「確認配對」頁（`/review`，見[使用](#使用)）用的才是這套。權重在 E4 模型庫的 [`kv_phase33/`](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver/tree/main/kv_phase33)（只限非商業使用），執行步驟見那裡的 `MODEL_CARD.md`；程式在 `phase33_results/`（入口 `sys34.sh`、`pair34.py`），訓練腳本在 `phase33_results/run/`（路徑是開發機的，要自己改）。驗收規則見 `phase33_results/PROTOCOL8.md`～`PROTOCOL10.md`，實驗紀錄見 findings §3b。
+- 網頁的「確認配對」頁（`/review`）用的就是這套；**首頁的 E4 從 Phase 35 起也用它**產生 key → value 清單（見下一段與[使用](#使用)）。權重在 E4 模型庫的 [`kv_phase33/`](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver/tree/main/kv_phase33)（只限非商業使用），執行步驟見那裡的 `MODEL_CARD.md`；程式在 `phase33_results/`（入口 `sys34.sh`、`pair34.py`），訓練腳本在 `phase33_results/run/`（路徑是開發機的，要自己改）。驗收規則見 `phase33_results/PROTOCOL8.md`～`PROTOCOL10.md`，實驗紀錄見 findings §3b。
+
+**Phase 35（首頁的 E4 換成 Phase 33 的配對系統）**：在使用者自己的兩組單據上比較首頁原本的 E4 與新系統（19 份與 24 份，其中 9 份兩組都有，所以是 34 份不同的單據）。新系統沒有看過它們；原本的規則則是看著第二組調的，所以第二組對原本的系統有利。比法與決定規則先寫定（`phase35_results/PROTOCOL11.md`），只計分一次。比的是首頁「文件上所有的 key → value」清單，標籤和值都要對：
+
+| 樣本 | 召回 | 精確（下限） | F1 | F1 的差［95% 區間］ |
+|---|---|---|---|---|
+| 發票 19 份、618 組 | 39.0 → 40.8 | 65.2 → 87.7 | 48.8 → 55.7 | +6.9 [0.1, 18.9] |
+| 台灣單據 24 份、488 組 | 41.2 → 42.8 | 60.6 → 85.9 | 49.0 → 57.2 | +8.1 [1.0, 15.2] |
+| 兩組平均 | | | | **+7.5 [2.6, 14.7]** |
+
+- **進步來自錯的變少，不是抓到更多**：輸出從 1,005 組變成 613 組，精確多 22–25 點；召回的差很小，區間包含 0。逐份看，32 份變好、9 份變差、2 份一樣。
+- **只換這份清單**；核銷固定欄位與品項完全不變（56 頁逐頁比對）。單據上沒有印標籤的票證欄位（依內容判型）和勾選框是新系統不做的，沿用原本的結果。
+- 兩邊都還遠低於 90%。
+
 
 ## 模型
 
@@ -91,7 +105,7 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | E1b | [WadePTCZ/AxiomOCR-E1b-roi-rec-once](https://huggingface.co/WadePTCZ/AxiomOCR-E1b-roi-rec-once) | 133 MB | 同上 ＋ 選擇性閘門 |
 | E2 | [WadePTCZ/AxiomOCR-E2-tta-multitrack-vote](https://huggingface.co/WadePTCZ/AxiomOCR-E2-tta-multitrack-vote) | 157 MB | 同上 ＋ 第二辨識模型 RepSVTR |
 | E3 | [WadePTCZ/AxiomOCR-E3-charset-ctc-nbest](https://huggingface.co/WadePTCZ/AxiomOCR-E3-charset-ctc-nbest) | 157 MB | 同 E2（限定字元集的 CTC 解碼） |
-| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.4 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，只有「確認配對」頁用，`setup.bat` 不會下載） |
+| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.4 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，首頁的 key → value 清單與「確認配對」頁用；`setup.bat` 不會下載，沒有它時首頁用 `kv_neural_NEW/`） |
 | E5 | [WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b](https://huggingface.co/WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b) | 8.9 GB | 同 E2 ＋ H2O-Lightning-4B 決策模型 |
 | E6 | [WadePTCZ/AxiomOCR-E6-dual-reader-ocria1](https://huggingface.co/WadePTCZ/AxiomOCR-E6-dual-reader-ocria1) | 9.8 GB | 同 E2 ＋ OCRia-1（VLM 第二讀者）＋ 融合參數 |
 
@@ -102,7 +116,7 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | `webapp/` | 管線與網頁（FastAPI）：`runner.py`（E1–E6 管線）、`layout.py`、`ocr_core.py`、`knowledge.py`（知識層）、`kv_link.py`、`schema.py`、`key_fuzzy.py`、`checkbox.py`、`seller_rank.py`、`fusion.py`（E6）、`decider_*.py`（E5）、`app.py`（網頁 / API）、`measure.py`（部署量測） |
 | `webapp/data/` | 小的資料檔（閘門、街道表、繁簡字表、已知買受人）；權重與登記資料從 Hugging Face 的 E4 模型庫下載 |
 | `deploy/` | 部署包（`make_bundle.py`、純 cmd 的 `.bat`、Docker）、Hugging Face 發佈（`make_hf_release.py`）、`部署說明.md` |
-| `phase8_results/` … `phase33_results/` | 每個階段的實驗程式與驗收規則（`.py`、`.sh`、`PROTOCOL*.md`；快取、圖片與答案不進版控，因為含單據的文字） |
+| `phase8_results/` … `phase35_results/` | 每個階段的實驗程式與驗收規則（`.py`、`.sh`、`PROTOCOL*.md`；快取、圖片與答案不進版控，因為含單據的文字） |
 | `presentation/src/` | 產生完整實驗簡報的程式（python-pptx） |
 
 ## 安裝
@@ -122,7 +136,7 @@ rem torch（LiLT、E5、E6 需要）：見 requirements.txt 開頭的說明
 模型與資料（Hugging Face 公開模型庫，不需要登入）：
 
 ```bat
-rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器（kv_phase33 只有「確認配對」頁要用，見「使用」一節）
+rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器（kv_phase33 是新的配對系統，要另外下載底模，見「使用」一節）
 hf download WadePTCZ/AxiomOCR-E4-constraint-solver --exclude "kv_phase33/*" --local-dir output/E4_constraint_solver
 copy output\E4_constraint_solver\knowledge\registry.sqlite webapp\data\
 copy output\E4_constraint_solver\kie_ranker.pkl webapp\data\
@@ -161,6 +175,14 @@ for img in load_document("invoice.jpg"):
 
 部署電腦的速度與記憶體：`measure.bat [影像…] [--cpus N]`（部署包）或 `python webapp/measure.py`。
 
+### 首頁的 key → value 清單（Phase 35）
+
+電腦裡有 Phase 33 的模型時（下載方式見下一節），首頁分兩步：先顯示 E1–E4 的結果與核銷固定欄位（開發機的 CPU 模式一頁約 15 秒），再配對，完成後「文件上所有的 key → value」自動更新。只有一頁時配對再等 2–4 分鐘（開機後的第一次最久）；多頁的檔案每 8 頁一批，平均每頁約 40 秒，字很多的報表約 100 秒（實測五頁共 9 分鐘）。
+
+- 每一組後面標「有把握」（可靠度 ≥ 0.8）或「請確認」。同一頁在首頁和確認頁各跑一次，可靠度會差一點，少數低可靠度的組可能一邊有、一邊沒有。
+- 配對時會先放掉 PaddleOCR 把記憶體讓出來，所以下一份文件要多等引擎重新載入。
+- 沒有這套模型、設了 `KV33=0`、或只有部署包（`output/`）時，清單照舊由連結器 NEW 產生；配對中途失敗也會退回 NEW，並在頁面上寫出原因。
+
 ### 確認配對（`/review`）
 
 有把握的先用，其餘由人確認。一次上傳一批單據，背景用 Phase 33 的系統讀字、配對（不用 VLM、不用語言模型，也不用 NVIDIA 顯示卡），做完一批（最多 8 頁）就可以開始確認。在開發機上（18 執行緒的 CPU ＋ Intel 內建顯示晶片）一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘；沒有設定顯示晶片時（見 `webapp/kv33.py` 開頭）配對改用 CPU，估計一頁 5 分鐘以上。配對那一步會讓可用記憶體最多少約 13 GB，建議 32 GB 的電腦，處理時不要同時跑其他大模型。
@@ -184,7 +206,8 @@ for img in load_document("invoice.jpg"):
 | `CHECKBOX` | `1` | 勾選框偵測與對應 |
 | `UPSCALE`、`UPSCALE_T`、`UPSCALE_K` | `1`、`14`、`2` | 字高 < T px 時整頁放大 min(K, 3200 / 長邊) 倍 |
 | `E5_MODE` | `kfirst` | 決策模型排在知識層之後 |
-| `KV33_DIR`、`KV33_PY` | 自動 | 確認頁用的權重資料夾、Python（要有 torch、OpenVINO、scikit-learn） |
+| `KV33` | `1` | 首頁的 key → value 清單用 Phase 33 的配對系統；`0` = 用連結器 NEW（快，但錯的比較多） |
+| `KV33_DIR`、`KV33_PY` | 自動 | 配對系統的權重資料夾、Python（要有 torch、OpenVINO、scikit-learn） |
 | `REVIEW_LAN` | `0` | `1` = 區網裡的人也能開確認頁（單據是私人的，預設只有本機） |
 | `LOW_MEM` | 自動（≤ 20 GB RAM） | 模型輪流使用：E1–E4 → 放掉 → E5 → 放掉 → E6 |
 

@@ -1,6 +1,6 @@
 """第 26 節：Phase 32（2026-12-19）—— PaddleOCR 3.8.0 與沒用過的元件、部署 rules+D4、全部資料集的 OCR 段落多工訓練（PROTOCOL7）。
-數字來源（phase32_results/ 與 D:/p32/）：score_sys_inv*.json、score_cpu_d4.json、verify_d4_port_*.json、tw_dev_*.json、prep_ab.json、vl18_score.json、
-D:/p32/manifest.json、D:/p32/aligned/align_stats.json、D:/p32/runs/M1|M2/log.json、eval32_test.json、score_typed.json。沒有的檔案 → 顯示「待跑」。"""
+數字來源（phase32_results/ 與它的 p32/，原本在 D:/p32）：score_sys_inv*.json、score_cpu_d4.json、verify_d4_port_*.json、tw_dev_*.json、prep_ab.json、vl18_score.json、
+p32/manifest.json、p32/aligned/align_stats.json、p32/runs/M1|M2/log.json、eval32_test.json、score_typed.json。沒有的檔案 → 顯示「待跑」。"""
 import json
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from build_phase18_19 import _section, _box
 
 PROJ = ROOT.parent
 R32 = PROJ / "phase32_results"
-P32 = Path("D:/p32")
+P32 = R32 / "p32"
 
 
 def _j(p):

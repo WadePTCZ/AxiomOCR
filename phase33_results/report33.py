@@ -1,5 +1,5 @@
 """Phase 33 書面報告（Word）：python report33.py [--out <docx>]
-數字全部從結果檔讀：D:/p33/V/final_V1.json（第一輪）、D:/p33/v2/final_V2.json（第二輪，主系統）、final_V2_S2.json（第二輪，語言模型文字層的對照）、D:/p33/dev33.json（開發資料每一步）、
+數字全部從結果檔讀（p33/ = 實驗檔案，原本在 D:/p33）：p33/V/final_V1.json（第一輪）、p33/v2/final_V2.json（第二輪，主系統）、final_V2_S2.json（第二輪，語言模型文字層的對照）、p33/dev33.json（開發資料每一步）、
 curves/*.png（訓練曲線）、figs/*（過程中的圖；說明、來源與授權在 figs/index.csv）。還沒有的檔案 → 寫「待跑」。輸出不進 git。"""
 import argparse
 import csv
@@ -15,7 +15,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 HERE = Path(__file__).resolve().parent
-P33, WAIT, FONT = Path("D:/p33"), "（待跑）", "Microsoft JhengHei"
+P33, WAIT, FONT = HERE / "p33", "（待跑）", "Microsoft JhengHei"
 NAVY, GREY, RED = RGBColor(0x1F, 0x2A, 0x44), RGBColor(0x66, 0x66, 0x66), RGBColor(0xB9, 0x1C, 0x1C)
 STR = {"s1": "電子發票", "s2": "統一發票", "s3": "收據", "s4": "車票、票券", "i1": "國外收據", "i2": "國外票證", "i3": "國外帳單", "i4": "國外表單"}
 

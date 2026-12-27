@@ -41,7 +41,7 @@ def credits(a):
     import commons_sample as cs
     T = {}
     for m in ("intl/manifest.json", "commons4/manifest4.json", "v2/manifest.json"):
-        for z in json.loads(Path("D:/p33", m).read_text(encoding="utf-8"))["strata"].values():
+        for z in json.loads(Path(HERE / "p33", m).read_text(encoding="utf-8"))["strata"].values():
             T.update({Path(x["file"]).stem: x["title"] for x in z if x.get("file")})
     f = FIG / "credits.csv"; C = {r["id"]: r for r in csv.DictReader(open(f, encoding="utf-8-sig"))} if f.exists() else {}; D = [i for i in a.docs.split(",") if i not in C]
     if D:
@@ -236,7 +236,7 @@ def rounds(a):
     import matplotlib.pyplot as plt
     from final33 import HUMAN
     plt.rcParams.update({"font.family": "Microsoft JhengHei", "axes.unicode_minus": False}); fig, ax = plt.subplots(figsize=(11, 7.2), dpi=150); y = 0.0; T = []; first = True
-    for n, f in (("第一輪（照片；讀字用了 VLM）", "D:/p33/V/final_V1.json"), ("第二輪（照片）", "D:/p33/v2/final_V2.json"), ("第三輪（網路上的掃描件）", a.file or "D:/p33/V3/final_V3.json")):
+    for n, f in (("第一輪（照片；讀字用了 VLM）", HERE / "p33/V/final_V1.json"), ("第二輪（照片）", HERE / "p33/v2/final_V2.json"), ("第三輪（網路上的掃描件）", a.file or HERE / "p33/V3/final_V3.json")):
         R = json.loads(Path(f).read_text(encoding="utf-8"))["結果"]; ax.text(-1, y - 0.72, n, ha="right", va="center", fontsize=12, color=INK, fontweight="bold")
         for k in ("合計", "國內", "國外"):
             v, (lo, hi), b = R[k]["分數"]["F1"], R[k]["區間"]["F1"], R[k]["對照"]["分數"]["F1"]; ax.barh(y - 0.18, v, 0.32, color=KEYC, label="本系統" if first else None); ax.barh(y + 0.18, b, 0.32, color="#b8b8b8", label="部署中的系統" if first else None); first = False
@@ -255,9 +255,9 @@ def human(a):
     import matplotlib.pyplot as plt
     from final33 import HUMAN
     plt.rcParams.update({"font.family": "Microsoft JhengHei", "axes.unicode_minus": False}); J = lambda f: json.loads(Path(f).read_text(encoding="utf-8")) if Path(f).exists() else {}   # noqa: E731
-    A = J("D:/p33/human/agree.json"); rows = [("人對人", n, A[k]["嚴格"], A[k]["嚴格區間"], KEYC) for n, k in (("英文表單：原版 對 2020 修訂版（199 份）", "FUNSD 原版 對 Vu"), ("英文表單：原版 對 2024 重標版（199 份）", "FUNSD 原版 對 RFUND"),
+    A = J(HERE / "p33/human/agree.json"); rows = [("人對人", n, A[k]["嚴格"], A[k]["嚴格區間"], KEYC) for n, k in (("英文表單：原版 對 2020 修訂版（199 份）", "FUNSD 原版 對 Vu"), ("英文表單：原版 對 2024 重標版（199 份）", "FUNSD 原版 對 RFUND"),
                                                                                                          ("英文表單：2020 版 對 2024 版（199 份）", "FUNSD Vu 對 RFUND"), ("中、日、法、義、葡表單（250 份）", "XFUND 五種語言"))]
-    for n, f in (("第一輪驗收", "D:/p33/V/final_V1.json"), ("第二輪驗收", "D:/p33/v2/final_V2.json"), ("第三輪驗收", "D:/p33/V3/final_V3.json")):
+    for n, f in (("第一輪驗收", HERE / "p33/V/final_V1.json"), ("第二輪驗收", HERE / "p33/v2/final_V2.json"), ("第三輪驗收", HERE / "p33/V3/final_V3.json")):
         r = (J(f).get("結果") or {}).get("合計")
         if r:
             rows.append(("系統", f"{n}（{r['文件']} 份）", r["分數"]["F1"], r["區間"]["F1"], "#f47230"))

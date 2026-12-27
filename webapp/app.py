@@ -35,7 +35,8 @@ from fastapi.staticfiles import StaticFiles
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 from runner import (Pipeline, load_document, torch_available, vlm_in_worker, decider_available, decider_in_worker,
-                    E5_MODE, low_mem, total_ram_gb, upscale_image)
+                    E5_MODE, low_mem, total_ram_gb, upscale_image, _attach_schema, _kv_neural)
+import kv33                                               # [Phase 35] 首頁的「文件上所有的 key → value」＝ Phase 33 的新系統
 import review                                             # [Phase 34] 確認頁：有把握的先用，其餘由人確認
 
 UPLOADS = HERE / "uploads"; UPLOADS.mkdir(exist_ok=True)
@@ -182,7 +183,9 @@ def worker():
             # [Phase 18] 分階段、模型輪流：所有頁的 E1–E4（PaddleOCR）→ 所有頁的 E5（決策模型）→ 所有頁的 E6（OCRia-1）。
             # 知識層優先的 E5 只看 E4K 的結果與影像 → 結果與一頁一頁交錯執行相同；LOW_MEM 時每個階段做完就放掉那個模型
             stage5 = job["use_decider"] and E5_MODE() != "classic"
-            pend = ",".join(m for m, on in (("E5", stage5), ("E6", job["use_vlm"])) if on)
+            pair = job["plan"]["kv33"] = job["plan"]["upto"] == "E4" and kv33.on()      # [Phase 35] 配對用新系統（KV33=0 或缺模型 → 原本的連結器）
+            rest = ",".join(m for m, on in (("E5", stage5), ("E6", job["use_vlm"])) if on)
+            pend = ",".join(x for x in ("配對" if pair else "", rest) if x)
 
             def snap(res, pending):                      # 先給網頁看已完成的部分（複本），後面的階段完成再換
                 if not pending:
@@ -212,6 +215,27 @@ def worker():
                     job["n_pages"] = len(pngs) + len(imgs) - pi - 1
                     job["pages"].append(snap(res, pend))
             imgs = pimgs
+            if pair:                                     # [Phase 35] 新系統配對：一批 8 頁一起跑（每頁約 1.5–3 分鐘），固定欄位已經先給網頁看了
+                PIPE.release_engine(); STATE["engine"] = "已放掉（把記憶體讓給配對；下一份文件自動載入）"
+                for b in range(0, len(pngs), review.BATCH):
+                    e = min(b + review.BATCH, len(pngs)); t = time.time()
+
+                    def prog(m):
+                        job["stage"] = f"配對第 {b + 1}–{e} 頁（共 {len(pngs)} 頁）｜{m}"
+                        job["log"].append([round(time.time() - job["t_start"], 1), job["stage"]])
+                    try:
+                        prs = kv33.pages(pngs[b:e], UPLOADS / "_kv33", prog)
+                    except Exception as x:               # noqa: BLE001  失敗 → 這一批用原本的連結器，並在網頁上講明
+                        traceback.print_exc(); prs = None; why = f"{type(x).__name__}: {x}"[:300]
+                    for k in range(b, e):
+                        res = res_all[k]
+                        if prs is None:
+                            res["summary"]["kv33_error"] = why; _kv_neural(imgs[k], res)
+                        else:
+                            res["kv33"] = prs[k - b]; res["summary"]["timing"][f"配對（新系統，{e - b} 頁一起）"] = round(time.time() - t, 1)
+                        for s in list(res["schema_by"]):
+                            _attach_schema(res, s)
+                        job["pages"][k] = snap(res, rest)
             if stage5:                                   # 第二階段：決策模型一次載入，每頁知識層優先的 E5
                 if lm:
                     PIPE.release_engine(); STATE["engine"] = "已放掉（省記憶體；下一份文件自動載入）"

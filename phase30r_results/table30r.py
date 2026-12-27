@@ -65,7 +65,7 @@ if iv:
         e = {k: sum(iv["per_doc"][d][c]["err"][k] for d in iv["per_doc"]) for k in ("ok", "key_wrong", "not_paired", "ocr_miss")}
         print(f"| {c} | {pc(e['ok'] / n)}% | {pc(e['key_wrong'] / n)}% | {pc(e['not_paired'] / n)}% | {pc(e['ocr_miss'] / n)}% |")
         summary["inv_err"][c] = {k: v / n for k, v in e.items()}
-RUNS = Path("D:/p30r/runs")
+RUNS = HERE / "p30r/runs"
 summary["gold_eval"], summary["train"] = {}, {}
 for m in ("A1", "A2", "C1", "C2", "C3", "B0", "B1", "B2", "C2nc", "C4"):
     ev = RUNS / m / "eval_val.json"

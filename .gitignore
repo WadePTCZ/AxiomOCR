@@ -48,6 +48,7 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 .venv/
+.venv_xpu/
 venv/
 .pytest_cache/
 .mypy_cache/
@@ -121,6 +122,12 @@ phase23_results/frozen/
 !phase33_results/PROTOCOL10.md
 !phase33_results/*.sh
 !phase33_results/run/*.sh
+!phase35_results/PROTOCOL11.md
+# 實驗檔案（資料、答案、快取、當時的腳本；含不公開的單據）：全部不進版控
+phase30r_results/p30r/
+phase32_results/p32/
+phase33_results/p33/
+phase35_results/own35/
 
 # ---- 簡報：只留產生簡報的程式 ----
 presentation/figs/
