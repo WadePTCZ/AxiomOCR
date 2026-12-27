@@ -362,7 +362,7 @@ def tradeoff_row():
 
 
 def expect_p32(D, S):
-    s = S("預期 vs 實際（Phase 32）", "27", tag="原創", notes="Phase 32 事前的假設（PROTOCOL7 與部署的成功標準）與實際結果。")
+    s = S("預期 vs 實際（Phase 32）", "28", tag="原創", notes="Phase 32 事前的假設（PROTOCOL7 與部署的成功標準）與實際結果。")
     p1, p2, p3 = EV.get("primary1"), TY.get("primary2"), TY.get("primary3")
     rows = [["假設（事前）", "實際結果", "成立？"],
             ["3.8.0 不改變 PP-OCRv6 的輸出", "13 頁逐字相同（程式逐檔比對也沒變）", "成立"],
@@ -376,12 +376,12 @@ def expect_p32(D, S):
 
 
 def conclusions_p32(D, S):
-    s = S("結論（Phase 32）", "27", tag="原創", notes=conclusion_notes())
+    s = S("結論（Phase 32）", "28", tag="原創", notes=conclusion_notes())
     text(s, 0.55, 1.3, 12.25, 5.6, bullets(conclusion_bullets(), size=13), space=10)
 
 
 def limits_p32(D, S):
-    s = S("限制（Phase 32）", "27", tag="原創", notes="Phase 32 的限制。")
+    s = S("限制（Phase 32）", "28", tag="原創", notes="Phase 32 的限制。")
     text(s, 0.55, 1.3, 12.25, 5.6, bullets([
         "國內的訓練資料只有中國大陸的簡體文件（XFUND-zh、增值税发票 26 份）；台灣單據的評估只有使用者的樣本（規則看過）",
         "使用者的 19 份發票已被 Phase 30 / 30R / 32 看過很多次，不是乾淨的 test；只有 GPU 上的 D4 逐位元等於評估過的模型",
@@ -390,7 +390,7 @@ def limits_p32(D, S):
 
 
 def next_steps(D, S):
-    s = S("下一步", "27", tag="原創", notes="Phase 32 之後的下一步。")
+    s = S("下一步", "28", tag="原創", notes="Phase 32 之後的下一步。")
     text(s, 0.55, 1.3, 12.25, 5.6, bullets([
         "台灣單據的標註（公開來源、不是使用者的樣本）→ 國內的訓練資料與新的預先登記 test",
         "表格欄名 → 格子：PP-DocLayoutV4 / SLANeXt 的表格結構接進品項邏輯，成對評估",

@@ -85,7 +85,10 @@ REPOS = [
 def link_tree(src: Path, dst: Path):
     for p in sorted(src.rglob("*")):
         rel = p.relative_to(src)
-        if any(part in SKIP_DIR or part.startswith("checkpoint-") for part in rel.parts) or not p.is_file():
+        if rel.parts[0] == "kv_phase33":                          # [Phase 34] 這裡的 runs/ 要發佈；下載的底模與詞頻表不發佈
+            if not p.is_file() or rel.parts[1] == "models" or p.name == "lang33.pkl" or "__pycache__" in rel.parts:
+                continue
+        elif any(part in SKIP_DIR or part.startswith("checkpoint-") for part in rel.parts) or not p.is_file():
             continue
         if rel.as_posix() in ("README.md", ".gitattributes"):     # 模型卡另外產生；.gitattributes 用 Hugging Face 倉庫自己的
             continue
@@ -153,6 +156,14 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
                   "**授權：只限非商業使用。** 訓練資料含 XFUND（CC BY-NC-SA 4.0），以及只限研究 / 非商業用途的 FUNSD、SROIE、增值税发票 → "
                   "`M1.safetensors` 與 `M2.safetensors` 依 CC BY-NC-SA 4.0 散布（姓名標示、非商業、相同方式分享）；"
                   "底層模型 LiLT / InfoXLM（MIT）、GeoLayoutLM（Apache-2.0）、bert-base-uncased（Apache-2.0）的授權照舊。\n")
+    if r["id"] == "E4" and (OUT / r["folder"] / "kv_phase33").is_dir():         # [Phase 34] Phase 33 第三輪的主系統
+        neural += ("\n### `kv_phase33/`（Phase 33 的標籤 → 值配對；**不是預設**，要另外下載底模）\n\n"
+                   "微調過的 PP-OCRv6 辨識模型 ＋ 兩個遮字訓練的雙向編碼器（mmBERT-base、EuroBERT-2.1B 的 LoRA）＋ 驗證器；執行時不用 VLM、不用語言模型，每一組都有可靠度 q。\n\n"
+                   "- **目標（召回與精確都 ≥ 90%）沒有達到**：最後一輪驗收（69 份沒看過的掃描件、1,835 組，凍結後只計分一次）F1 69.1 [63.0, 74.4]，召回 63.2%、精確 76.2%；"
+                   "同一批單據上，預設的 E4 ＋ `kv_neural_NEW/` 是 35.3。答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。\n"
+                   "- 有把握的部分可以先用：q ≥ 0.8 的輸出精確 91.5%、拿得到 43.3% 的答案。\n"
+                   "- 內容、執行步驟、訓練資料與限制：[`kv_phase33/MODEL_CARD.md`](" + blob + "/kv_phase33/MODEL_CARD.md)。\n"
+                   "- **授權：只限非商業使用（CC BY-NC-SA 4.0）**；底模 mmBERT-base（MIT）、EuroBERT-2.1B（Apache-2.0）請從原廠下載。\n")
     dep = ""
     if r.get("depends"):
         dep = ("\n> **依賴**：" + "、".join(f"[{d}](https://huggingface.co/{HF_USER}/{next(x['name'] for x in REPOS if x['id'] == d)})" for d in r["depends"])
@@ -209,7 +220,7 @@ E1 → E1b → E2 → E3 → E4 是逐步加上去的同一條管線（E2–E4 �
 |---|---|---|---|
 {mrows}{params}
 {extra}{neural}
-第三方權重都是官方釋出的版本，本專案**沒有**修改；每個模型資料夾裡的 `SHA256SUMS.txt` 可以檢查檔案是否完整。
+第三方權重都是官方釋出的版本，本專案**沒有**修改{"（例外：`kv_phase33/` 裡的辨識模型與編碼器是微調過的）" if "kv_phase33" in neural else ""}；每個模型資料夾裡的 `SHA256SUMS.txt` 可以檢查檔案是否完整。
 
 ## 安裝與推論
 
@@ -285,7 +296,8 @@ def main():
         info.append({"id": r["id"], "name": f"{HF_USER}/{r['name']}", "url": f"https://huggingface.co/{HF_USER}/{r['name']}",
                      "content": ", ".join(m[0] for m in r["models"]) + ("；" + ", ".join(r.get("params", [])) if r.get("params") else "")
                      + ("；webapp_data（LiLT、排序器）" if r.get("extra") else "")
-                     + ("；kv_neural_NEW（key → value 連結器，非商業）" if (dst / "kv_neural_NEW").is_dir() else ""),
+                     + ("；kv_neural_NEW（key → value 連結器，非商業）" if (dst / "kv_neural_NEW").is_dir() else "")
+                     + ("；kv_phase33（Phase 33 的配對系統，非商業，不是預設）" if (dst / "kv_phase33").is_dir() else ""),
                      "size": human(n), "bytes": n,
                      "license": {"apache-2.0": "Apache-2.0", "other": "OCRia-1 License"}[r["lic"]] + ("（＋ 本專案參數）" if r.get("params") else ""),
                      "folder": str(dst)})

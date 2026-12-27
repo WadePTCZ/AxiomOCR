@@ -1,0 +1,2 @@
+# bash 腳本一定要 LF（Windows 的 autocrlf 會換成 CRLF，bash 就不能執行）
+*.sh text eol=lf

@@ -186,4 +186,31 @@ REFS = {
     # ---- Phase 32（2026-12-19）
     126: ("PaddleOCR-VL-1.8 2026", "PaddlePaddle（2026）. PaddleOCR-VL-1.8 技術報告. arXiv:2612.04209；PaddleOCR 3.8.0 release（2026-12-03）；"
                                   "Hugging Face PaddlePaddle/PaddleOCR-VL-1.8（0.96 B、Apache-2.0）"),
+    # ---- Phase 33（2026-12-23 起）
+    127: ("EuroBERT 2025", "Boizard, N., Gisserot-Boukhlef, H., Guerreiro, D. M., et al. (2025). EuroBERT: Scaling Multilingual Encoders for "
+                          "European Languages. arXiv:2503.05500（210M / 610M / 2.1B，15 種語言，遮字訓練的雙向編碼器；Apache-2.0）"),
+    128: ("SVTRv2 2025", "Du, Y., Chen, Z., Xie, H., Jia, C., Jiang, Y.-G. (2025). SVTRv2: CTC Beats Encoder-Decoder Models in Scene Text "
+                        "Recognition. ICCV 2025. arXiv:2411.15858；https://github.com/Topdu/OpenOCR（OpenOCRv2 辨識模型，Apache-2.0）"),
+    129: ("LLM2Vec 2024", "BehnamGhader, P. et al. (2024). LLM2Vec: Large Language Models Are Secretly Powerful Text Encoders. COLM 2024. "
+                         "arXiv:2404.05961（把只看左邊的注意力改成雙向 → 語言模型當編碼器）"),
+    130: ("Model soups 2022", "Wortsman, M. et al. (2022). Model soups: averaging weights of multiple fine-tuned models improves accuracy "
+                             "without increasing inference time. ICML 2022. arXiv:2203.05482"),
+    131: ("WiSE-FT 2022", "Wortsman, M. et al. (2022). Robust fine-tuning of zero-shot models. CVPR 2022. arXiv:2109.01903"
+                         "（原權重與微調權重的加權平均）"),
+    132: ("KVP10k 2024", "Naparstek, O. et al. (2024). KVP10k: A Comprehensive Dataset for Key-Value Pair Extraction in Business Documents. "
+                        "ICDAR 2024. arXiv:2405.00505"),
+    133: ("DocVQA 2021", "Mathew, M., Karatzas, D., Jawahar, C. V. (2021). DocVQA: A Dataset for VQA on Document Images. WACV 2021. "
+                         "arXiv:2007.00398（真人答對 94.36%，ANLS 0.981）"),
+    134: ("Kleister 2021", "Stanisławek, T., Graliński, F., Wróblewska, A., et al. (2021). Kleister: Key Information Extraction Datasets Involving "
+                           "Long Documents with Complex Layouts. ICDAR 2021. arXiv:2105.05796（兩個標註者一致 97.86% / 97.45%）"),
+    135: ("FUNSD 修訂 2020", "Vu, H. M., Nguyen, D. T.-N. (2020). Revising FUNSD dataset for key-value detection in document images. arXiv:2010.05322"),
+    136: ("PEneo 2024", "Lin, Z., Wang, J., Li, T., et al. (2024). PEneo: Unifying Line Extraction, Line Grouping, and Entity Linking for End-to-end "
+                        "Document Pair Extraction. ACM MM 2024. arXiv:2401.03472（RFUND：FUNSD 與 XFUND 的重標版）"),
+    137: ("Garza 2023", "Garza, M. Y. et al. (2023). Error Rates of Data Processing Methods in Clinical Research: A Systematic Review and Meta-Analysis. "
+                        "Research Square 預印本，doi:10.21203/rs.3.rs-2386986/v2（病歷摘錄每欄錯 6.57%）"),
+    138: ("mmBERT 2025", "Marone, M., Weller, O., Fleshman, W., Yang, E., Lawrie, D., Van Durme, B. (2025). mmBERT: A Modern Multilingual Encoder with "
+                         "Annealed Language Learning. arXiv:2509.06888（1,800 多種語言，遮字訓練的雙向編碼器；MIT）"),
+    139: ("LoRA 2022", "Hu, E. J. et al. (2022). LoRA: Low-Rank Adaptation of Large Language Models. ICLR 2022. arXiv:2106.09685"
+                       "（只訓練加在每一層上的小矩陣）"),
+    140: ("FinePDFs 2025", "Hugging Face（2025）. FinePDFs 資料集（HuggingFaceFW/finepdfs，ODC-By 1.0）；第三輪單據的網址清單，原檔取自 Common Crawl"),
 }

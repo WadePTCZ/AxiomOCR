@@ -91,6 +91,7 @@ Gemini_*.md
 
 # ---- 網頁執行時產生的檔案 ----
 webapp/uploads/
+webapp/review_data/
 webapp/data/lilt_seller/
 webapp/data/template_memory.json
 webapp/*.log
@@ -115,6 +116,11 @@ phase23_results/frozen/
 !phase30r_results/PROTOCOL5.md
 !phase30r_results/PROTOCOL6.md
 !phase32_results/PROTOCOL7.md
+!phase33_results/PROTOCOL8.md
+!phase33_results/PROTOCOL9.md
+!phase33_results/PROTOCOL10.md
+!phase33_results/*.sh
+!phase33_results/run/*.sh
 
 # ---- 簡報：只留產生簡報的程式 ----
 presentation/figs/

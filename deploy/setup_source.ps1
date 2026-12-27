@@ -56,7 +56,8 @@ if (-not $NoModels) {
     if ($WantE6) { $repos += , @('AxiomOCR-E6-dual-reader-ocria1', 'E6_dual_reader_ocria1') }
     foreach ($r in $repos) {
         Write-Host "下載 WadePTCZ/$($r[0])"
-        Run $hf @('download', "WadePTCZ/$($r[0])", '--local-dir', (Join-Path $Root "output\$($r[1])"))
+        # [Phase 34] kv_phase33/（約 0.9 GB）網頁預設不用，先不下載；要用的人看那裡的 MODEL_CARD.md
+        Run $hf @('download', "WadePTCZ/$($r[0])", '--exclude', 'kv_phase33/*', '--local-dir', (Join-Path $Root "output\$($r[1])"))
     }
     $E4 = Join-Path $Root 'output\E4_constraint_solver'
     $data = Join-Path $Root 'webapp\data'

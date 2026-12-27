@@ -466,7 +466,7 @@ def err_slide(D, S):
 
 # ------------------------------------------------------------------------- 總結（第 26 節）用
 def expect_p30r(D, S):
-    s = S("預期 vs 實際（Phase 30R）", "27", tag="原創", notes="Phase 30R 事前的假設（復現的容許範圍來自指南 §13.10；延伸的假設寫在 PROTOCOL6）與實際結果。")
+    s = S("預期 vs 實際（Phase 30R）", "28", tag="原創", notes="Phase 30R 事前的假設（復現的容許範圍來自指南 §13.10；延伸的假設寫在 PROTOCOL6）與實際結果。")
     rows = [["假設（事前）", "實際結果", "成立？"],
             ["計分器只用 P22 校準就能重現指南的現行數字", "rules / rules+GBDT / E4full 的 V、KV、macro 完全相同", "✓"],
             ["Phase 23 在新樣本上比 Phase 22 好", "E4full KV 29.0 → 29.0%（+0 / −0；新 10 份也相同）", "✗"],
@@ -481,7 +481,7 @@ def expect_p30r(D, S):
 
 
 def conclusions_p30r(D, S):
-    s = S("結論（Phase 30R）", "27", tag="原創",
+    s = S("結論（Phase 30R）", "28", tag="原創",
           notes="Phase 30 的結論在另一台電腦、依文字重寫的程式上重現；移植以 FUNSD 驗證。大顯卡上 GeoLayoutLM 全模型微調單獨就是最好的單一模型，"
                 "但端到端與發票上的增益比 gold 段落小。")
     b = [{"t": "22. Phase 30 可以依指南重現", "size": 15, "bold": True, "color": SEAL, "space": 2},
@@ -499,7 +499,7 @@ def conclusions_p30r(D, S):
 
 
 def limits_p30r(D, S):
-    s = S("限制（Phase 30R）", "27", tag="原創", notes="Phase 30R 的限制。")
+    s = S("限制（Phase 30R）", "28", tag="原創", notes="Phase 30R 的限制。")
     for i, (title, items) in enumerate([
             ("資料", ["發票樣本 19 份已被 Phase 30 與這次看過很多次（不是沒看過的測試）", "一份報告佔 38% 的值", "XFUND 是簡體表單，不是台灣單據",
                      "微調資料 XFUND 是 CC BY-NC-SA 4.0 → 權重只能非商用"]),
@@ -515,7 +515,7 @@ def limits_p30r(D, S):
 
 
 def next_steps(D, S):
-    s = S("下一步", "27", tag="原創",
+    s = S("下一步", "28", tag="原創",
           notes="Phase 30R 之後的下一步（依證據排序）：模型在 gold 段落很強、到 OCR 段落變弱 → 用 OCR 段落訓練；剩下最大的錯是 key 不對（表格、語意 key）；"
                 "要脫離 XFUND 的非商用授權與「看過很多次」的問題，需要台灣單據的標註與一批新的、事先登記的測試集。整合進管線等使用者決定。")
     table(s, [["#", "工作", "目的 / 證據", "狀態"],

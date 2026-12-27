@@ -17,6 +17,7 @@ import build_phase22 as B22
 import build_phase23 as B23
 import build_phase30r as B30R
 import build_phase32 as B32
+import build_phase33 as B33
 
 PROJ = ROOT.parent
 RES = PROJ / "phase5_results"
@@ -88,18 +89,18 @@ def part0():
     r = rect(s, 0.9, 1.25, 0.75, 0.75, fill=SEAL, radius=0.16); shape_text(r, "印", size=22, color=WHITE, bold=True)
     text(s, 0.9, 2.2, 11.6, 1.6, ["AxiomOCR：零 VLM 的台灣單據 OCR", "PaddleOCR × 約束求解 × 領域知識（E1–E6）"],
          size=38, bold=True, color=WHITE, line=1.05, space=4)
-    text(s, 0.9, 3.95, 11.4, 0.9, "完整實驗報告（Phase 1–21）：目標、方法、架構、每一步的取捨與理由、預期與實際結果、統計檢定；"
-         "外部文件解析模型評估、零 VLM 領域知識層、部署、跨格式 key → value 配對、沒看過的台灣測試集", size=16, color="CBD5E0")
+    text(s, 0.9, 3.95, 11.4, 0.9, "完整實驗報告（Phase 1–33）：目標、方法、架構、每一步的取捨與理由、預期與實際結果、統計檢定；"
+         "外部文件解析模型評估、零 VLM 領域知識層、部署、跨格式 key → value 配對、沒看過的國內外單據驗收", size=16, color="CBD5E0")
     for i, (big, small) in enumerate([("140 頁 / 3,340 欄位", "合成台灣 PO 基準集（紅章、格線、手寫、退化）"),
                                        ("師大 10 張 / 182 欄位", "真實核銷單據：手寫發票、收銀機、電子發票、收據、郵局證明單"),
-                                       ("2026-11-19 → 12-10", "Colab → 本機 GPU → 網頁 → 知識層 → 部署包 → 跨格式配對 → 台灣單據 → 測試集")]):
+                                       ("2026-11-19 → 12-27", "Colab → 本機 GPU → 網頁 → 知識層 → 部署包 → 跨格式配對 → 台灣單據 → 國內外驗收")]):
         x = 0.9 + i * 3.95
         b = rect(s, x, 5.15, 3.7, 1.25, fill="2A3756", radius=0.08)
         text(s, x + 0.2, 5.27, 3.3, 0.5, big, size=17, bold=True, color=WHITE)
         text(s, x + 0.2, 5.75, 3.3, 0.6, small, size=11.5, color="CBD5E0")
     D._pageno(s, dark=True)
 
-    s = S(B32.onepage_title(), "0", tag="原創",
+    s = S(B33.onepage_title(), "0", tag="原創",
           notes="研究問題：在完全不使用 VLM 的前提下，PaddleOCR + 決策模型是否比純 PaddleOCR 更準、而且人工介入更少？"
                 "合成基準集上答案是肯定的，但增益的主要來源不是決策模型本身，而是 Phase 5 重新設計的「緊貼 ROI 多軌 OCR + 限定字元集 CTC + 領域約束求解」；"
                 "決策模型負責最後 0.4 個百分點。真實的師大 10 張核銷單據（Phase 11–12）：零 VLM、零 LLM 的「E4 + 領域知識層」達到 95.6%，"
@@ -113,7 +114,7 @@ def part0():
                 "Phase 21 用沒看過的台灣單據（Wikimedia Commons 40 張，抽樣規則事先寫好、GT 由子代理看圖轉錄）當測試集：Phase 20 版與 Phase 21 版先凍結，各跑一次。"
                 "Phase 22（使用者回報簡報的 9 成以上與體感差很多）：計分稽核發現大數字來自合成資料與開發集、師大的主分數只問值有沒有出現在輸出、配對只算召回；"
                 "所以這一頁改成先放沒看過的單據的嚴格數字（召回、整份全對），合成的 99.70% 放最後並標明欄位位置已知。")
-    stats = B32.onepage_stats()
+    stats = B33.onepage_stats()
     for i, (big, lab, cmp_) in enumerate(stats):
         x = 0.55 + i * 3.08
         rect(s, x, 1.3, 2.88, 1.78, fill=LIGHT, radius=0.06)
@@ -137,6 +138,7 @@ def part0():
         B23.onepage_bullet(),
         B30R.onepage_bullet(),
         B32.onepage_bullet(),
+        B33.onepage_bullet(),
         "**限制**：師大、台灣 15 張、使用者 GT 24 份是開發集（數字高估新格式）；沒看過的測試集都不大；剩下的錯主要是手寫、印章字形、印了 key 卻沒配到的值。",
     ], size=9.5), space=1.5)
 
@@ -175,11 +177,12 @@ def part0b():
              ("Phase 22", "未知單據", "計分稽核\n決策模型重評\n第二批測試", B22.timeline_result()),
              ("Phase 23", "零 VLM KV", "行重組\n一圖多張\n車票判型", B23.timeline_result()),
              ("Phase 30R", "復現 30", "LiLT ＋\nGeoLayoutLM\n集成、VLM", B30R.timeline_result()),
-             ("Phase 32", "全部資料", "3.8.0\n部署 D4\nOCR 段落\n訓練", B32.timeline_result())]
-    step, bw = 0.556, 0.52                                # 22 格：0.55 + 21 × 0.556 + 0.52 = 12.75
+             ("Phase 32", "全部資料", "3.8.0\n部署 D4\nOCR 段落\n訓練", B32.timeline_result()),
+             ("Phase 33", "驗收", f"沒看過的\n單據、嚴格\n不用 VLM\n{'三' if B33.V3 else '兩'}輪驗收", B33.timeline_result())]
+    step, bw = 0.532, 0.496                               # 23 格：0.55 + 22 × 0.532 + 0.496 = 12.75
     for i, (ph, cells, what, res) in enumerate(steps):
         x = 0.55 + i * step
-        hot = ph.startswith(("Phase 5", "Phase 7", "Phase 11", "Phase 12", "Phase 15", "Phase 16", "Phase 19", "Phase 20", "Phase 21", "Phase 22", "Phase 23", "Phase 30", "Phase 32"))
+        hot = ph.startswith(("Phase 5", "Phase 7", "Phase 11", "Phase 12", "Phase 15", "Phase 16", "Phase 19", "Phase 20", "Phase 21", "Phase 22", "Phase 23", "Phase 30", "Phase 32", "Phase 33"))
         c = SEAL if hot else (SLATE if ph == "診斷" else NAVY)
         b = rect(s, x, 1.5, bw, 0.75, fill=c, radius=0.1)
         shape_text(b, f"{ph}\n{cells}", size=7.5, color=WHITE, bold=True)
@@ -202,7 +205,7 @@ def part0b():
         "Phase 20：台灣發票收據 15 張、地址行排序器、key 分類器、以金額為錨點的明細、LiLT 店名行、營養標示論文的行聚類；結果在 phase20_results/。",
         "Phase 21：沒看過的台灣測試集（Commons 40 張，兩版凍結各跑一次）、key 讀錯的容錯、低解析度放大、勾選框、部署量測、AxiomOCR 發佈；結果在 phase21_results/。",
         "Phase 22：環境檢驗報告逐階段追查、計分稽核（嚴格重算）、熱力圖、決策模型重評、根因修正 ＋ 學習的連結器、第二批測試集；結果在 phase22_results/。",
-        "Phase 23 / 30R / 32：零 VLM 行重組與一圖多張；復現 Phase 30（LiLT ＋ GeoLayoutLM）；全部資料集的 OCR 段落訓練與部署（phase23 / 30r / 32_results/）。",
+        "Phase 23 / 30R / 32：零 VLM 行重組；復現 Phase 30（LiLT ＋ GeoLayoutLM）；全部資料集的 OCR 段落訓練與部署（phase23 / 30r / 32_results/）。Phase 33：三輪驗收（phase33_results/）。",
     ], size=9), space=0.5)
 
     s = S("目錄", "0")
@@ -1709,9 +1712,9 @@ def _p17_claim():
 
 # =====================================================================================  11. 總結
 def part10():
-    D.section("27", "總結", "取捨總表、預期與實際、結論、限制、下一步", ["方法取捨總表", "預期 vs 實際", "結論與限制", "下一步"])
+    D.section("28", "總結", "取捨總表、預期與實際、結論、限制、下一步", ["方法取捨總表", "預期 vs 實際", "結論與限制", "下一步"])
 
-    s = S("方法取捨總表（1 / 2）：Cell 1 → Phase 12", "27", tag="原創",
+    s = S("方法取捨總表（1 / 2）：Cell 1 → Phase 12", "28", tag="原創",
           notes="把整個實驗的決策串起來。每一個「放棄」都有對應的數據證據；每一個「保留」都在下一階段被重新驗證。"
                 "Phase 7–8：真實文件（3INVOICE）推翻了「用 E1 文字行的中心點指派儲存格」與「rec 批次辨識」兩個做法。"
                 "Phase 11：三個外部模型單獨都不夠（最好 82.4%），但 OCRia-1 當第二讀者、配合約束與整頁轉錄裁判，到 96.7%。"
@@ -1733,7 +1736,7 @@ def part10():
               ["Phase 12", "零 VLM 領域知識層（統編登記、算術、日期文法、已知買受人…）", "「一定要 VLM 才到 95%」的假設", "E4 ＋ 知識層 95.6%、退步 0"]],
           0.55, 1.3, 12.2, col_w=[1.6, 5.0, 3.0, 2.6], size=10.5, row_h=0.34)
 
-    s = S("方法取捨總表（2 / 2）：Phase 14 → Phase 32", "27", tag="原創",
+    s = S("方法取捨總表（2 / 2）：Phase 14 → Phase 33", "28", tag="原創",
           notes="Phase 14–21 的取捨。Phase 18：NPU 能跑，但偵測模型編譯不了、FP16 又改變 CTC 的排序，比 OpenVINO CPU 又慢又不準 → 沒有 NVIDIA 時預設 OpenVINO CPU。"
                 "Phase 19：固定欄位的錯主要是讀到了但放錯 → 規則 ＋ 幾何的 key → value 配對、配對的信心仲裁、店名行排序器；"
                 "低門檻補框沒有效、算術「還原」規則在 FATURA 測試集 10 錯 0 對 → 都拿掉；LayoutXLM 是非商業授權 → 不用。"
@@ -1753,10 +1756,10 @@ def part10():
                "低門檻補框、算術「還原」規則、LayoutXLM（非商業授權）", "FATURA 測試 83.6% → 97.3%；還原 10 錯 0 對"],
               ["Phase 20", "台灣詞庫 ＋ 交通票證 ＋ 單位退避、地址排序器（只補空的）、key 分類器、明細錨點（P3）、LiLT 店名行（樹當備援）",
                "梯度提升樹 v2（更多資料）、論文的行聚類取代「同一列」判斷", "台灣配對 22.9% → 75.0%；LiLT +71 / −17；行聚類 −92 / +12"],
-              B21.tradeoff_row(), B22.tradeoff_row(), B23.tradeoff_row(), B30R.tradeoff_row(), B32.tradeoff_row()],
-          0.55, 1.3, 12.2, col_w=[1.6, 5.0, 3.0, 2.6], size=9, row_h=0.46)
+              B21.tradeoff_row(), B22.tradeoff_row(), B23.tradeoff_row(), B30R.tradeoff_row(), B32.tradeoff_row(), B33.tradeoff_row()],
+          0.55, 1.3, 12.2, col_w=[1.6, 5.0, 3.0, 2.6], size=8.5, row_h=0.42)
 
-    s = S("預期 vs 實際", "27", tag="原創",
+    s = S("預期 vs 實際", "28", tag="原創",
           notes="逐條對照事前寫下的假設。大多數成立；沒有成立的地方（E3 在蓋章欄位、prompt 格式、網頁 po_131 的 E4）都找到了原因。"
                 "Phase 7–8：自動版面分析在合成 PO 上可以完全對回模板，但第一張真實文件修正前是 0/10。"
                 "Phase 11–12：VLM 文件解析模型單獨使用不如預期；融合超過了單純投票的上限；而零 VLM 的知識層推翻了「一定要 VLM 才能到 95%」的假設。")
@@ -1777,7 +1780,7 @@ def part10():
               ["不用 VLM 到不了 95%（Phase 11 之後的看法）", "E4 ＋ 知識層 95.6%（零 VLM、零 LLM）", "✗（已推翻）"]],
           0.55, 1.3, 12.2, col_w=[4.4, 6.2, 1.6], size=10, row_h=0.36)
 
-    s = S("預期 vs 實際（Phase 14–19）", "27", tag="原創",
+    s = S("預期 vs 實際（Phase 14–19）", "28", tag="原創",
           notes="Phase 14–19 的假設與結果。Phase 17 的三條：(1) Phase 12 的「有了知識層之後決策模型沒有幫助」只在師大成立，而且是因為順序：知識層優先後，"
                 "決策模型在國外收據上顯著加分（WildReceipt 測試集 p = 2 × 10⁻¹⁹），在師大持平；(2) 版型記憶在合成的 FATURA 上很好，真實收據上位置會變；"
                 "(3) Phase 14 的整頁低門檻偵測失敗了，但「只補新框 ＋ 日期文法」可以救回手寫日期。"
@@ -1804,7 +1807,7 @@ def part10():
                "FATURA 測試集固定欄位 83.6% → 97.3%", "✓"]],
           0.55, 1.3, 12.2, col_w=[4.4, 6.2, 1.6], size=10, row_h=0.4)
 
-    s = S("預期 vs 實際（Phase 20）", "27", tag="原創",
+    s = S("預期 vs 實際（Phase 20）", "28", tag="原創",
           notes="Phase 20 的假設與結果。Phase 19 的下一步裡，key 分類器與明細錨點如預期有效，而且在沒看過的資料（CORD dev、WildReceipt test）上也成立；"
                 "地址排序器選對行，但字串的組合不如規則準，所以只補空的；更多訓練資料沒有讓梯度提升樹變好，換成 LiLT 才有顯著進步，但固定欄位只多 0.2–0.7 pp。"
                 "Phase 19 的配對直接用在台灣車票與乘車證明只有 22.9%，要補詞庫、交通票證規則與單位退避。營養標示論文的行聚類在我們的「同一列」判斷每個 α 都變差，"
@@ -1830,8 +1833,9 @@ def part10():
     B23.expect_p23(D, S)
     B30R.expect_p30r(D, S)
     B32.expect_p32(D, S)
+    B33.expect_p33(D, S)
 
-    s = S("結論（1 / 3）", "27", tag="原創",
+    s = S("結論（1 / 3）", "28", tag="原創",
           notes="回答研究問題。第一點是直接答案；第二點說明增益從哪裡來；第三點是決策模型的定位；第四點是方法論上的教訓；"
                 "第五點是真實文件帶來的新認識。第六到十點在下一頁，第十一到十三點（Phase 21）在再下一頁。")
     text(s, 0.55, 1.3, 12.2, 5.6, [
@@ -1847,7 +1851,7 @@ def part10():
         {"t": "3INVOICE 0/10 → 9/10、核銷 PDF 9 張主要欄位都抓到；剩下的錯集中在手寫中文與環狀印章（Phase 15 用極座標展開讀環狀章）。", "size": 12.5},
     ], line=1.05)
 
-    s = S("結論（2 / 3）", "27", tag="原創",
+    s = S("結論（2 / 3）", "28", tag="原創",
           notes="第六、七點是 Phase 11–17：VLM 的價值與代價，以及零 VLM 也能到 95% 以上的條件；"
                 "第八點是 Phase 15：學到的欄位角色（只選不生成）、版型記憶、公開資料當詞典（街道表）、環狀章展開。"
                 "第九點是 Phase 18–19：沒有 NVIDIA GPU 時，換推論引擎（OpenVINO CPU）不改變準確率；NPU 的 FP16 會改變 CTC 候選的排序，所以不用。"
@@ -1876,8 +1880,9 @@ def part10():
     B23.conclusions_p23(D, S)
     B30R.conclusions_p30r(D, S)
     B32.conclusions_p32(D, S)
+    B33.conclusions_p33(D, S)
 
-    s = S("限制", "27", tag="原創",
+    s = S("限制", "28", tag="原創",
           notes="最大的限制是資料：合成資料雖然可控，但和真實 PO 有差距；真實文件目前只有 1 張。第二是 ROI：基準集由模板提供，"
                 "網頁的自動版面分析只在 6 份文件上驗證，門檻是看過這些文件後設定的。"
                 "第三是統計上的：E5 只修好 14 個欄位，幅度估計不精確；Phase 5 的 rec 是批次辨識，結果含補白雜訊。"
@@ -1915,8 +1920,9 @@ def part10():
     B23.limits_p23(D, S)
     B30R.limits_p30r(D, S)
     B32.limits_p32(D, S)
+    B33.limits_p33(D, S)
 
-    B32.next_steps(D, S)
+    B33.next_steps(D, S)
 
 
 # =====================================================================================  附錄
@@ -1979,7 +1985,7 @@ def appendix():
 def fill_toc():
     s = D._toc_slide
     rows = [["#", "章節", "頁"]] + [[str(no), title, str(pg)] for no, title, pg in D.sections]
-    table(s, rows, 0.55, 1.3, 7.4, col_w=[0.8, 5.4, 1.2], size=10.5, row_h=min(0.27, 5.6 / len(rows)), align=["c", "l", "c"])
+    table(s, rows, 0.55, 1.3, 7.4, col_w=[0.6, 6.0, 0.8], size=8.5, row_h=min(0.27, 5.6 / len(rows)), align=["c", "l", "c"])
     rect(s, 8.3, 1.35, 4.5, 5.5, fill=LIGHT, radius=0.05)
     text(s, 8.5, 1.45, 4.15, 5.3, [
         {"t": "閱讀說明", "size": 15, "bold": True, "color": NAVY},
@@ -2008,6 +2014,7 @@ def main():
     B23.part_p23(D, S)
     B30R.part_p30r(D, S)
     B32.part_p32(D, S)
+    B33.part_p33(D, S)
     part10(); appendix()
     fill_toc()
     D.prs.save(OUTFILE)

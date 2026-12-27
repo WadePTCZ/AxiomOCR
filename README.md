@@ -10,7 +10,7 @@ constraint solving + a domain-knowledge layer; an optional 4B decision model (E5
 - 程式碼：本倉庫（公開）
 - 模型：Hugging Face 上 7 個公開模型庫（E1、E1b、E2、E3、E4、E5、E6），見下方「模型」
 - 實驗紀錄：[`findings.md`](findings.md)（每個實驗的方法、數字、統計檢定）、[`research_notes.md`](research_notes.md)、[`progress.md`](progress.md)、
-  [`task_plan.md`](task_plan.md)；簡報由 [`presentation/src/build_deck.py`](presentation/src/build_deck.py) 產生（Phase 1–21）
+  [`task_plan.md`](task_plan.md)；簡報由 [`presentation/src/build_deck.py`](presentation/src/build_deck.py) 產生（Phase 1–33）
 
 ## 架構
 
@@ -67,6 +67,19 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 
 **Phase 32（PaddleOCR 3.8.0、部署學習的 key → value 連結器、全部資料集訓練）**：PaddleOCR / PaddleX 升到 3.8.0（傳統 OCR 的輸出逐字相同）；沒用過的元件逐一評估——文件前處理（方向、攤平、行方向）在拍照單據上都讓讀得到變差、印章辨識沒有多讀到章上的字、PaddleOCR-VL-1.8 單獨讀得比 PP-OCRv6 少（兩者聯集 +5–6 點，但它是 VLM、每份 15–27 s）→ 都沒有放進預設管線。Phase 30R 的 D4 先部署進網頁（`webapp/kv_neural.py`；規則的配對先放、模型只補規則沒用到的）；接著用 13 個公開資料集（XFUND 7 語、FUNSD、CORD、WildReceipt、SROIE、FATURA、增值税发票）的 OCR 段落切 train / val / test，訓練 LiLT 多工模型 ＋ GeoLayoutLM（訓練前寫定 PROTOCOL7、test 只跑一次）：10 個 test 的 key → value 連結平均 +3.5 點（收據 / 發票大幅較好，如 CORD 29.4 → 69.2%；XFUND 表單稍差），使用者的 19 份發票 44.3% vs D4 41.3%（沒有可分辨的差別）→ 依事先寫好的規則部署，之後固定用 NEW（Hugging Face 的 E4 模型庫附 NEW 的權重；非商業）。網頁上 19 份發票的整份輸出 KV 29.0 → 44.3%。這些模型的訓練資料含非商業授權，只能非商用。見 findings §3a。
 
+**Phase 33（標籤 → 值配對，執行時不用 VLM、不用語言模型；目標 90%，沒有達到）**：目標是「任何沒看過的單據，召回與精確都 ≥ 90%」。做法：微調過的 PP-OCRv6 ＋ 另外兩種 CTC 讀法逐行投票 → 兩個遮字訓練的雙向編碼器（mmBERT-base、EuroBERT-2.1B 的 LoRA）加上版面資訊，預測哪段是標籤、哪段是值、誰配誰 → 驗證器給每一組一個可靠度 q。三輪驗收都是系統凍結之後才打開單據、只計分一次，標籤和值都要一字不差：
+
+| 驗收 | 沒看過的單據 | 新系統 F1［95% 區間］ | 召回／精確 | 網頁預設的系統（同一批單據） |
+|---|---|---|---|---|
+| 第一輪 | 照片 95 份、976 組 | 71.4 [65.8, 76.8] | 70.6／72.2 | 41.0 |
+| 第二輪 | 照片 66 份、644 組 | 72.3 [65.2, 78.6] | 72.7／72.0 | 44.5 |
+| 第三輪 | 網路上的掃描件 69 份、1,835 組 | **69.1 [63.0, 74.4]** | 63.2／76.2 | 35.3 |
+
+- 三輪的單據不同，分數不能當成進步或退步。答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。第一輪的讀字還用了一個 VLM 當第二讀者，之後就拿掉了；訓練用的弱標籤有一部分是語言模型標的。
+- 人的參考線約 82：同一批英文表單（FUNSD）的三個標註版本兩兩互比，平均 F1 82.1。
+- **有把握的部分可以先用**：第三輪 q ≥ 0.8 的輸出精確 91.5%、拿得到 43.3% 的答案。漏掉的答案有一半以上是字讀對了、但模型沒有提出來。
+- 這套還不是網頁的預設。權重在 E4 模型庫的 [`kv_phase33/`](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver/tree/main/kv_phase33)（只限非商業使用），執行步驟見那裡的 `MODEL_CARD.md`；程式在 `phase33_results/`（入口 `sys34.sh`、`pair34.py`），訓練腳本在 `phase33_results/run/`（路徑是開發機的，要自己改）。驗收規則見 `phase33_results/PROTOCOL8.md`～`PROTOCOL10.md`，實驗紀錄見 findings §3b。
+
 ## 模型
 
 每個方法一個 Hugging Face 模型庫（公開），依需要選擇；每個模型庫的 README（模型卡）有內容、出處、授權與推論範例。
@@ -78,7 +91,7 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | E1b | [WadePTCZ/AxiomOCR-E1b-roi-rec-once](https://huggingface.co/WadePTCZ/AxiomOCR-E1b-roi-rec-once) | 133 MB | 同上 ＋ 選擇性閘門 |
 | E2 | [WadePTCZ/AxiomOCR-E2-tta-multitrack-vote](https://huggingface.co/WadePTCZ/AxiomOCR-E2-tta-multitrack-vote) | 157 MB | 同上 ＋ 第二辨識模型 RepSVTR |
 | E3 | [WadePTCZ/AxiomOCR-E3-charset-ctc-nbest](https://huggingface.co/WadePTCZ/AxiomOCR-E3-charset-ctc-nbest) | 157 MB | 同 E2（限定字元集的 CTC 解碼） |
-| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 979 MB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型（**零 VLM 預設**） |
+| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.4 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，不是預設，`setup.bat` 不會下載） |
 | E5 | [WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b](https://huggingface.co/WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b) | 8.9 GB | 同 E2 ＋ H2O-Lightning-4B 決策模型 |
 | E6 | [WadePTCZ/AxiomOCR-E6-dual-reader-ocria1](https://huggingface.co/WadePTCZ/AxiomOCR-E6-dual-reader-ocria1) | 9.8 GB | 同 E2 ＋ OCRia-1（VLM 第二讀者）＋ 融合參數 |
 
@@ -89,7 +102,7 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | `webapp/` | 管線與網頁（FastAPI）：`runner.py`（E1–E6 管線）、`layout.py`、`ocr_core.py`、`knowledge.py`（知識層）、`kv_link.py`、`schema.py`、`key_fuzzy.py`、`checkbox.py`、`seller_rank.py`、`fusion.py`（E6）、`decider_*.py`（E5）、`app.py`（網頁 / API）、`measure.py`（部署量測） |
 | `webapp/data/` | 小的資料檔（閘門、街道表、繁簡字表、已知買受人）；權重與登記資料從 Hugging Face 的 E4 模型庫下載 |
 | `deploy/` | 部署包（`make_bundle.py`、純 cmd 的 `.bat`、Docker）、Hugging Face 發佈（`make_hf_release.py`）、`部署說明.md` |
-| `phase8_results/` … `phase21_results/` | 每個階段的實驗程式（只有 `.py`；快取與圖片不進版控，因為含私人單據的文字） |
+| `phase8_results/` … `phase33_results/` | 每個階段的實驗程式與驗收規則（`.py`、`.sh`、`PROTOCOL*.md`；快取、圖片與答案不進版控，因為含單據的文字） |
 | `presentation/src/` | 產生完整實驗簡報的程式（python-pptx） |
 
 ## 安裝
@@ -109,8 +122,8 @@ rem torch（LiLT、E5、E6 需要）：見 requirements.txt 開頭的說明
 模型與資料（Hugging Face 公開模型庫，不需要登入）：
 
 ```bat
-rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器
-hf download WadePTCZ/AxiomOCR-E4-constraint-solver --local-dir output/E4_constraint_solver
+rem 零 VLM（E1–E4）只需要 E4；它包含 PaddleOCR 模型、知識層資料與排序器（kv_phase33 是 Phase 33 的配對系統，網頁不需要）
+hf download WadePTCZ/AxiomOCR-E4-constraint-solver --exclude "kv_phase33/*" --local-dir output/E4_constraint_solver
 copy output\E4_constraint_solver\knowledge\registry.sqlite webapp\data\
 copy output\E4_constraint_solver\kie_ranker.pkl webapp\data\
 xcopy /E /I output\E4_constraint_solver\webapp_data webapp\data
@@ -194,7 +207,7 @@ for img in load_document("invoice.jpg"):
 
 ## 訓練方式
 
-E1–E6 的辨識、決策、VLM 模型都是官方預訓練權重，本專案**沒有**微調它們。本專案訓練 / 擬合的是：
+E1–E6 的辨識、決策、VLM 模型都是官方預訓練權重，本專案**沒有**微調它們（Phase 33 另外微調了一份 PP-OCRv6 辨識模型，只放在 `kv_phase33/`，E1–E6 沒有用到）。本專案訓練 / 擬合的是：
 
 | 產物 | 方法 | 訓練資料 | 指令 |
 |---|---|---|---|
@@ -204,6 +217,7 @@ E1–E6 的辨識、決策、VLM 模型都是官方預訓練權重，本專案**
 | `addr_ranker.pkl` | 地址行排序器（只補空的） | 同上 ＋ WildReceipt train、FATURA 40 個訓練版型 | `python phase20_results/train_lines.py` |
 | `kv_keys.pkl` | key 分類器（字元 n-gram ＋ 邏輯迴歸；詞庫找不到 key 時的後備） | WildReceipt train、CORD train（CORD dev 保留） | `python -I phase20_results/train_keyclf.py` |
 | `lilt_seller/` | LiLT ＋ XLM-RoBERTa（`nielsr/lilt-xlm-roberta-base`，MIT）店名行分類，fp16 | 與店名行排序器相同的候選行與標籤 | `python phase20_results/lilt/lilt_seller.py` |
+| `kv_phase33/` | mmBERT-base 與 EuroBERT-2.1B（LoRA）加版面嵌入與四個輸出頭；驗證器（HistGradientBoosting）；PP-OCRv6 辨識模型微調（CTC ＋ 和原模型的 KL） | 公開資料集、Commons 照片、合成單據、弱標籤（清單見 `kv_phase33/MODEL_CARD.md`） | `phase33_results/run/mm.sh`、`big.sh`、`python -I phase33_results/verify34.py fit`、`recft33.py` |
 | `registry.sqlite`、`streets.json` | 財政部營業登記 → 統編查詢、縣市 → 街道表 | BGMOPEN1（政府資料開放授權條款－第 1 版） | `python webapp/update_registry.py` |
 
 資料集（不在本倉庫）：SROIE（ICDAR 2019）、CORD、WildReceipt、FATURA、增值税发票数据集，放在 `dataset/`；合成台灣 PO 基準集由 Phase 1–5 的筆記本（`OCR.ipynb`、`OCR_phase5.ipynb`）產生；筆記本含圖片輸出，不在本倉庫。
