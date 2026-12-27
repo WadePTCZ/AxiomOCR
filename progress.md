@@ -1583,3 +1583,6 @@
 - 因此過時的說明一起改：webapp/README、kv_neural.py、kv_neural_worker.py 的錯誤訊息、make_hf_release.py 的註解、deploy/部署說明.md（拿掉 external_baselines；加上 kv_phase33 11 GB「部署包不用、可省」）、make_output.py 與 output/README、MANIFEST。
 - 18:40 簡報：第 27 節最後加兩頁（使用者自己的單據：清單 F1 平均 48.9 → 56.4；逐份的變化、只採用有把握的輸出、代價與限制），只放統計數字；封面、一頁摘要、時間線、目錄、分節頁、結論、下一步的相關句子一起改（「首頁沒有換」這類已經過時）。365 → 367 頁；檔案檢查通過，新頁與改過的頁逐頁看過，其他頁的文字、表格、圖表、圖片、備註和原本逐頁相同。看圖時修正：平均值重複四捨五入（56.5 → 56.4）、負的長條變成白色、時間線最後一行折行。
 - 推送前的清理：webapp/requirements-lock.txt 的 torch 原本指到舊電腦的檔案路徑（含舊的使用者名稱）→ 改成 `torch==2.14.1+cu130`（PyTorch 的 cu130 index 上有這個檔）；phase35_results/score35.py 不寫出單據的檔名（大型報告改用「頁數最多的那一份」認），重算後和正式結果完全相同。
+- 18:42 推送前掃描個資：信箱、電話、統編、發票號碼、使用者名稱、金鑰、單據答案的內容都沒有。GitHub 推上 231c0b7（33 個檔），遠端 HEAD = 本機 HEAD；重新下載一份測過：沒有模型時首頁自動用原本的連結器，合併配對清單的程式正常。
+- 18:43 Hugging Face：只有 E4 庫的 3 個檔要更新（README.md、kv_phase33/MODEL_CARD.md、manifest.json）→ 推上 5ebcf59；不登入核對 7 個庫，檔案清單與大小都和本機相同、150 MB 以下的檔案內容也相同，另外 6 個庫沒有變動。模型說明把「首頁的 E4」改成「首頁原本的 E4」（35.3 那個比較），GitHub 的原稿一起改。
+- 舊電腦的使用者名稱還留在 7 個舊檔（progress、task_plan、4 支早期腳本、webapp/data/gate.json）和 GitHub 的歷史裡；這次沒有要求，先不動，回報使用者。

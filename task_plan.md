@@ -735,9 +735,9 @@ VLM / LLM 這次可以實驗，但要不要放進預設管線由使用者決定�
      342b. [x] output.7z（21 GB）：先列出壓縮檔的內容，和 output/ 比
      342c. [x] kv_neural_D4、output/external_baselines、webapp/uploads 的 40 個檔、pip／uv 快取；程式與說明裡提到它們的地方一起改
 343. [x] 簡報：加 Phase 35（使用者的樣本，只計分一次）的結果；改掉已經過時的句子（例如「首頁的 E4 沒有換」）→ 驗證：validate 通過、新頁與改過的頁逐頁看過
-344. [ ] 推送
-     344a. [ ] 清掉 webapp/requirements-lock.txt 裡的舊使用者名稱；掃描個資；差異全部再讀一次
-     344b. [ ] GitHub：提交（noreply 信箱）、推送 → 驗證：遠端 HEAD = 本機 HEAD
-     344c. [ ] Hugging Face（E4 模型庫）：模型說明與 kv_phase33/MODEL_CARD.md、manifest → 驗證：遠端雜湊值 = 本機，其他 6 個庫沒有變動
-345. [ ] 記錄（progress、findings、記憶、清理紀錄）、回報
+344. [x] 推送
+     344a. [x] 清掉 webapp/requirements-lock.txt 裡的舊使用者名稱；掃描個資；差異全部再讀一次
+     344b. [x] GitHub：提交（noreply 信箱）、推送 → 驗證：遠端 HEAD = 本機 HEAD（231c0b7）
+     344c. [x] Hugging Face（E4 模型庫）：模型說明與 kv_phase33/MODEL_CARD.md、manifest → 驗證：遠端雜湊值 = 本機，其他 6 個庫沒有變動（5ebcf59）
+345. [x] 記錄（progress、findings、記憶、清理紀錄）、回報
      假設：簡報只加樣本量測的結果與因此過時的句子，不改別的頁；報告（docx）使用者沒有要求，先不動
