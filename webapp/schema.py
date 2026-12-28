@@ -1228,7 +1228,7 @@ def extract_schema(res: Dict[str, Any], s: str) -> Dict[str, Any]:
         kv_out = fill(kv_out, res["kv_neural"])
     if res.get("kv33") is not None:                      # [Phase 35] 新系統（kv33.py）的配對取代這份清單；固定欄位與品項不變
         from kv33 import merge
-        kv_out = merge(kv_out, res["kv33"])
+        kv_out = merge(kv_out, res["kv33"], res.get("upscale") or 1.0)
     return _jsonable({"category": category, "doc_type": doc_type, "system": s, "slots": out_slots, "items": items_out,
                       "checks": checks, "missing": missing, "issues": len(issues), "text": text, "template": tmpl, "pairs": kv_out})
 

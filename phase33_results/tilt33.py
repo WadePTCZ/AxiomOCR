@@ -2,7 +2,7 @@
 為什麼：行的排序與「同一列」的判斷都假設頁面是正的；歪 1.5° 時，一頁 40 個字高寬的左右兩端就差一整行。
 角度 = 每一行上緣的斜率，用行寬加權取中位數（只看寬 > 3 倍高的行，至少 3 行）。
 python -I tilt33.py --list <清單> --ocr <第一次的 OCR 夾> --out <工作夾>/up
-  → 歪 MIN–MAX 度的影像轉正存成 <out>/<id>.jpg，並刪掉它們第一次的 OCR（讓 ocr33 重讀）；<out>/list.json = 完整清單，影像路徑已換掉；<out>/redo.json = 只有要重讀的"""
+  → 歪 MIN–MAX 度的影像轉正存成 <out>/<id>.jpg，並刪掉它們第一次的 OCR（讓 ocr33 重讀）；<out>/list.json = 完整清單，影像路徑已換掉、多寫 tilt = 轉了幾度；<out>/redo.json = 只有要重讀的"""
 import argparse
 import json
 import math
@@ -48,7 +48,7 @@ if __name__ == "__main__":
                 im = cv2.imdecode(np.fromfile(it["image"], np.uint8), cv2.IMREAD_COLOR); cv2.imencode(".jpg", upright(im, t), [1, 95])[1].tofile(str(up))
                 for g in Path(a.ocr).glob(f"{it['id']}.*"):
                     g.unlink()
-                n += 1; print(it["id"], f"{t:+.1f}°", flush=True)
+                it["tilt"] = t; n += 1; print(it["id"], f"{t:+.1f}°", flush=True)
         if up.exists():
             it["image"] = up.as_posix()
     (O / "list.json").write_text(json.dumps(L, ensure_ascii=False), encoding="utf-8")

@@ -185,7 +185,7 @@ for img in load_document("invoice.jpg"):
 
 ### 確認配對（`/review`）
 
-有把握的先用，其餘由人確認。一次上傳一批單據，背景用 Phase 33 的系統讀字、配對（不用 VLM、不用語言模型，也不用 NVIDIA 顯示卡），做完一批（最多 8 頁）就可以開始確認。在開發機上（18 執行緒的 CPU ＋ Intel 內建顯示晶片）一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘；沒有設定顯示晶片時（見 `webapp/kv33.py` 開頭）配對改用 CPU，估計一頁 5 分鐘以上。配對那一步會讓可用記憶體最多少約 13 GB，建議 32 GB 的電腦，處理時不要同時跑其他大模型。
+有把握的先用，其餘由人確認。一次上傳一批單據，背景用 Phase 33 的系統讀字、配對（不用 VLM、不用語言模型），做完一批（最多 8 頁）就可以開始確認。配對的兩個編碼器自動選裝置：NVIDIA 顯示卡（要 5 GB 可用的顯示記憶體）→ Intel 內建顯示晶片 → CPU；讀字都用 CPU。在開發機上（18 執行緒的 CPU ＋ Intel 內建顯示晶片）一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘；沒有設定顯示晶片時（見 `webapp/kv33.py` 開頭）配對改用 CPU，估計一頁 5 分鐘以上。配對那一步會讓可用記憶體最多少約 13 GB，建議 32 GB 的電腦，處理時不要同時跑其他大模型。
 
 - 可靠度 ≥ 0.8 的**直接採用**（第三輪驗收：精確 91.5%、拿得到 43.3% 的答案；但 69 份裡有 34 份至少有一組直接採用的是錯的，重要的金額、日期請也看一眼）；0.3～0.8 的列在最前面等人確認；沒選上的候選收在「可能漏掉的」。
 - 對的按 <kbd>Enter</kbd>、不是配對按 <kbd>X</kbd>、字錯了直接改；漏掉的在圖上點標籤再點值（「標籤：值」點一下就好，也可以拖曳只選一部分）。
@@ -207,6 +207,7 @@ for img in load_document("invoice.jpg"):
 | `UPSCALE`、`UPSCALE_T`、`UPSCALE_K` | `1`、`14`、`2` | 字高 < T px 時整頁放大 min(K, 3200 / 長邊) 倍 |
 | `E5_MODE` | `kfirst` | 決策模型排在知識層之後 |
 | `KV33` | `1` | 首頁的 key → value 清單用 Phase 33 的配對系統；`0` = 用連結器 NEW（快，但錯的比較多） |
+| `KV33_DEV` | `cuda` | 配對從哪一種裝置開始試：`cuda` → `xpu`（Intel 內建顯示晶片）→ `cpu`；不能用或顯示記憶體不夠就換下一個，結果相同 |
 | `KV33_DIR`、`KV33_PY` | 自動 | 配對系統的權重資料夾、Python（要有 torch、OpenVINO、scikit-learn） |
 | `REVIEW_LAN` | `0` | `1` = 區網裡的人也能開確認頁（單據是私人的，預設只有本機） |
 | `LOW_MEM` | 自動（≤ 20 GB RAM） | 模型輪流使用：E1–E4 → 放掉 → E5 → 放掉 → E6 |
@@ -233,12 +234,19 @@ for img in load_document("invoice.jpg"):
   "schema": {                                                            // 核銷固定欄位（最後一個系統的版本）
     "category": "...", "doc_type": "...",
     "slots": [{"key": "date", "label": "開立日期", "value": "...", "src": "...", "conf": 0.9, "review": false}],
-    "items": [], "checks": [], "missing": [], "pairs": [{"key": "...", "value": "...", "how": "kv|checkbox", "score": 0.9}]
+    "items": [], "checks": [], "missing": [],
+    "pairs": [{"key": "...", "value": "...", "slot": "date", "how": "kv33", "score": 0.96, "key_box": [x0, y0, x1, y1], "value_box": [x0, y0, x1, y1]}]
   },
   "schema_by": {"E4": {}, "E5": {}, "E6": {}},                          // 依系統分開的 schema（只跑 E1 時是 E1）
   "checkboxes": [], "einvoice_qr": {}, "vlm_markdown": "..."            // 可選
 }
 ```
+
+`pairs` = 文件上所有的 key → value（首頁的清單）：
+
+- `slot`：這個標籤對應的固定欄位名稱（`date`、`total`、`seller_tax_id`…），不是固定欄位就是 `other`。
+- `how`、`score`：`kv33` = Phase 33 的配對系統，`score` 是可靠度（0–1，≥ 0.8 算有把握）；`type` = 單據上沒有印標籤、依內容判型；`checkbox` = 勾選框；`null` = 有標籤、沒有找到值（`value` 與 `value_box` 是 `null`）。`KV33=0` 時是連結器 NEW 的寫法：`inline`、`right`、`below`、`column`、`left`（規則，`score` 不是機率）與 `neural`。
+- `key_box`、`value_box`：和 `fields[].roi` 相同的座標（頁面放大過就以放大後為準）；標籤或值折成好幾行時是包住它們的一個框，歪的頁面是換回原圖之後的外框。
 
 一致性檢查：`phase21_results/check_output_format.py` 透過網頁 API 送「只有 E1」「到 E1b」「E1–E6 全部」三種計畫，檢查頂層欄位、`values` / `canon` 的 7 個鍵、
 有跑的系統都有值、`schema_by` 每個系統的鍵相同。

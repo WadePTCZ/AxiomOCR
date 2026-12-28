@@ -1,13 +1,15 @@
 """[Phase 34] Phase 33 的讀字 ＋ 配對流程（phase33_results/sys34.sh ＋ pair34.py 的 Python 版，不需要 bash）。
-一批影像 → 每一頁的文字行、配對（含可靠度 q）與沒選上的候選。執行時不用 VLM、不用語言模型，也不用 NVIDIA 顯示卡：
-讀字用 CPU（OpenVINO），兩個編碼器用 Intel 內建顯示晶片（有 webapp/.venv_xpu 時）或 CPU。
+一批影像 → 每一頁的文字行、配對（含可靠度 q）與沒選上的候選。執行時不用 VLM、不用語言模型：
+讀字用 CPU（OpenVINO），兩個編碼器依序試 NVIDIA 顯示卡 → Intel 內建顯示晶片（有 webapp/.venv_xpu 時）→ CPU（見 devices）。
 每一步都是另一個程序（和驗收時相同的程式與參數）→ 結果相同，做完記憶體就還回去。
 權重：KV33_DIR → output/E4_constraint_solver/kv_phase33（底模也下載好時）。Python：KV33_PY → 驗收時的環境 → 目前這個 → 其他有 torch 的環境。
 python -I kv33.py <清單.json：[{"id", "image"}]> <工作資料夾>        單獨執行 → <工作資料夾>/pairs.json"""
 import json
+import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -39,10 +41,12 @@ def python():
     return _PY["py"]
 
 
-def pair_python():
-    """→ (配對用的 Python, 裝置)"""
-    x = HERE / ".venv_xpu/Scripts/python.exe"
-    return (str(x), "xpu") if x.exists() and os.environ.get("KV33_DEV", "xpu") == "xpu" else (python(), "cpu")
+def devices():
+    """兩個編碼器可以用的 [(Python, 裝置)]，由快到慢；前一個失敗（例如顯示記憶體被別的程式占用）就換下一個。環境變數 KV33_DEV = cuda（預設）、xpu、cpu：從哪一個開始試"""
+    if "cuda" not in _PY:                                 # 只查一次：有 NVIDIA 驅動，而且 torch 是 CUDA 版
+        _PY["cuda"] = bool(shutil.which("nvidia-smi")) and subprocess.run([python(), "-I", "-c", "import sys, torch; sys.exit(not torch.cuda.is_available())"], capture_output=True).returncode == 0
+    x = HERE / ".venv_xpu/Scripts/python.exe"; o = ["cuda", "xpu", "cpu"]; o = o[o.index(os.environ.get("KV33_DEV", "cuda")):]
+    return [(p, d) for p, d, ok in ((python(), "cuda", _PY["cuda"]), (str(x), "xpu", x.exists()), (python(), "cpu", True)) if ok and d in o]
 
 
 def missing():
@@ -60,14 +64,36 @@ def on():
     return os.environ.get("KV33", "1") != "0" and missing() is None
 
 
+def origin(r, it, size):
+    """頁面紀錄 r 的座標 → 原圖的像素：倒著還原流程對這一頁做過的事（攤平 flat33 → 縮放 → 轉正 tilt33 → 轉 90 度 turn34）。size = 原圖的寬、高"""
+    (w0, h0), k = size, it.get("turn", 0); w, h = (h0, w0) if k % 2 else (w0, h0); a = math.radians(it.get("tilt", 0)); c, s = math.cos(a), math.sin(a)
+    W, H = (int(h * abs(s) + w * abs(c)), int(h * abs(c) + w * abs(s))) if a else (w, h); t0, t1, t2, m, H0 = r.get("flat_by") or (0, 0, 0, 0, r["H"])
+
+    def f(x, y):
+        u = x / r["W"] - 0.5; y = (y + m + r["W"] * u * (t0 + t1 * u / 2 - t2 / 2)) / (1 - r["W"] * t2 * u / H0)
+        x, y = x * W / r["W"] - W / 2, y * H / H0 - H / 2; x, y = c * x - s * y + w / 2, s * x + c * y + h / 2
+        return ((x, y), (w0 - y, x), (w0 - x, h0 - y), (y, h0 - x))[k]
+    return f
+
+
+def hull(B, f, size):
+    """一組框（標籤或值可能折成好幾行）→ 原圖上包住它們的一個框 [x0, y0, x1, y1]"""
+    X, Y = zip(*(f(x, y) for x0, y0, x1, y1 in B for x in (x0, x1) for y in (y0, y1))); clip = lambda v, m: round(min(max(v, 0), m))      # noqa: E731
+    return [clip(min(X), size[0]), clip(min(Y), size[1]), clip(max(X), size[0]), clip(max(Y), size[1])]
+
+
 def pages(pngs, work, prog=print):
-    """首頁切好的頁面（PNG 的內容）→ 每頁的配對。影像與中間檔放在 work，做完就刪（單據是私人的）"""
+    """首頁切好的頁面（PNG 的內容）→ 每頁的配對 [{key, value, q, key_box, value_box}]（框是原圖的像素）。影像與中間檔放在 work，做完就刪（單據是私人的）"""
     w = Path(work); shutil.rmtree(w, ignore_errors=True); w.mkdir(parents=True)
     try:
         L = [{"id": f"p{k}", "image": (w / f"p{k}.png").as_posix(), "pdf": True} for k in range(len(pngs))]      # pdf = 不要再切
         for x, b in zip(L, pngs):
             Path(x["image"]).write_bytes(b)
-        R = run(L, w / "run", prog); return [R[x["id"]]["pairs"] for x in L]
+        R = run(L, w / "run", prog); out = []
+        for x, b in zip(L, pngs):
+            q, z = R[x["id"]], struct.unpack(">II", b[16:24]); f = origin(q["page"], q["it"], z)
+            out.append([{"key": p["key"], "value": p["value"], "q": p["q"], "key_box": hull(p["kb"], f, z), "value_box": hull(p["vb"], f, z)} for p in q["pairs"]])
+        return out
     finally:
         shutil.rmtree(w, ignore_errors=True)
 
@@ -83,8 +109,8 @@ def run(items, work, prog=print, n=2):
 
 
 def _run(items, work, prog, n):
-    """items = [{"id", "image"}]；→ {頁 id: {"page": 頁面紀錄, "pairs": [...], "more": [...]}}"""
-    w = Path(work).resolve(); (w / "log").mkdir(parents=True, exist_ok=True); py, (xpy, dev) = python(), pair_python(); H = home()
+    """items = [{"id", "image"}]；→ {頁 id: {"page": 頁面紀錄, "it": 清單裡的那一筆（含轉了幾度）, "pairs": [...], "more": [...]}}"""
+    w = Path(work).resolve(); (w / "log").mkdir(parents=True, exist_ok=True); py, H = python(), home()
     env = {**{k: v for k, v in os.environ.items() if not OURS.match(k)}, "P33": H.as_posix(), "OCR_ONNX_DIR": (H / "recft/final").as_posix(), "OPENOCR_REC": "", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "ONEDNN_PRIMITIVE_CACHE_CAPACITY": "16384", "CUDA_VISIBLE_DEVICES": "-1"}
     load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))                       # noqa: E731
 
@@ -115,16 +141,28 @@ def _run(items, work, prog, n):
     prog("第二個讀字模型"); sh("open", "open33.py", "--data", w / "pages.jsonl", "--out", w / "ctc_o", "--threads", 6)
     prog("投票與修字"); F = w / "pages_f.jsonl"; sh("fix", "page33.py", "fix", "--pages", w / "pages.jsonl", "--ctc", w / "ctc", "--others", f"K={w / 'ocr_k'},O={w / 'ctc_o'}", "--out", F)
     sh("fix", "accent34.py", "--pages", F, "--ctc", w / "ctc", "--open", w / "ctc_o", "--out", F); sh("box", "box34.py", "--pages", F, "--ctc", w / "ctc", "--out", F)
-    prog("配對"); sh("pair", "pair34.py", "--work", w, "--ds", "tw", "--models", "MB,B21", "--verifier", H / "nb/ver_final.pkl", "--dev", dev, "--threads", 6, "--out", "pairs.json", "--more", "more.json", exe=xpy)
-    P, M = load(w / "pairs.json"), load(w / "more.json")
-    return {r["id"]: {"page": r, "pairs": P.get(r["id"], []), "more": M.get(r["id"], [])} for r in map(json.loads, open(F, encoding="utf-8"))}
+    prog("配對"); D = devices()
+    for k, (exe, dev) in enumerate(D):
+        try:
+            sh("pair", "pair34.py", "--work", w, "--ds", "tw", "--models", "MB,B21", "--verifier", H / "nb/ver_final.pkl", "--dev", dev, "--threads", 6, "--out", "pairs.json", "--more", "more.json", exe=exe, KV33_GPU=os.environ.get("CUDA_VISIBLE_DEVICES", "0")); break
+        except RuntimeError:
+            if k == len(D) - 1:
+                raise
+            prog(f"{dev} 不能用，改用 {D[k + 1][1]} 配對")
+    P, M, I = load(w / "pairs.json"), load(w / "more.json"), {x["id"]: x for x in load(L)}
+    return {r["id"]: {"page": r, "it": I[r["doc"]], "pairs": P.get(r["id"], []), "more": M.get(r["id"], [])} for r in map(json.loads, open(F, encoding="utf-8"))}
 
 
-def merge(old, new):
-    """首頁的配對清單 → 新系統的配對 ＋ 新系統本來就不處理的兩種（單據上沒有印標籤、依內容判型的票證欄位；幾何判斷的勾選），值已經有的不重複"""
-    n = lambda v: re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(v))); have = {n(p["value"]) for p in new}      # noqa: E731
-    return [{"key": p["key"], "value": p["value"], "slot": "other", "how": "kv33", "score": round(p["q"], 3), "key_box": None, "value_box": None} for p in new] + \
-        [p for p in old if p.get("how") in ("type", "checkbox") and p.get("value") and n(p["value"]) not in have]
+def merge(old, new, up=1.0):
+    """首頁的配對清單（格式和原本的清單相同；up = 頁面的放大倍數）→ 新系統的配對 ＋ 新系統不處理的：單據上沒有印標籤、依內容判型的票證欄位與幾何判斷的勾選（值已經有的不重複）；
+    規則認得、但找不到值的標籤（value = None；新系統已經用掉的不列）。slot（固定欄位名稱）照舊由規則認的標籤決定，其他是 other"""
+    n = lambda v: re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(v))); have = {n(p["value"]) for p in new}; big = lambda b: [round(v * up) for v in b]      # noqa: E731
+    same = lambda a, b: max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1])) >= 0.5 * max(1, min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])))      # noqa: E731
+    out = [{"key": p["key"], "value": p["value"], "slot": "other", "how": "kv33", "score": round(p["q"], 3), "key_box": big(p["key_box"]), "value_box": big(p["value_box"])} for p in new]; K = [p for p in old if p.get("how") != "type" and p.get("key_box")]
+    for p in out:
+        p["slot"] = next((q["slot"] for q in K if q["slot"] != "other" and same(p["key_box"], q["key_box"])), "other")
+    return out + [p for p in old if p.get("how") in ("type", "checkbox") and p.get("value") and n(p["value"]) not in have] + \
+        [p for p in K if p.get("value") is None and not any(same(p["key_box"], q[b]) for q in out for b in ("key_box", "value_box"))]
 
 
 if __name__ == "__main__":

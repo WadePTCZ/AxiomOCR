@@ -193,9 +193,9 @@ python build_registry.py BGMOPEN1.csv
 
 | 項目 | 做法 | 開關 / 預設 |
 |---|---|---|
-| `kv33.py` | 一批影像 → 每頁的配對與可靠度 q：讀字（微調過的 PP-OCRv6 ＋ 兩種 CTC 讀法投票）→ mmBERT-base ＋ EuroBERT-2.1B（LoRA）→ 驗證器。不用 VLM、不用語言模型、不用 NVIDIA 顯示卡；每一步是另一個程序（`phase33_results/` 的程式，和驗收時相同）。一次只跑一批（首頁和確認頁共用一把鎖） | `KV33_DIR`、`KV33_PY`、`KV33_DEV=xpu`（預設；沒有 Intel 顯示晶片的環境時用 CPU）/ `cpu` |
+| `kv33.py` | 一批影像 → 每頁的配對與可靠度 q：讀字（微調過的 PP-OCRv6 ＋ 兩種 CTC 讀法投票）→ mmBERT-base ＋ EuroBERT-2.1B（LoRA）→ 驗證器。不用 VLM、不用語言模型；讀字用 CPU，兩個編碼器依序試 NVIDIA 顯示卡（`phase33_results/enc39.py`，要 5 GB 可用的顯示記憶體，實測最多用 3.8 GB）→ Intel 內建顯示晶片 → CPU；每一步是另一個程序（`phase33_results/` 的程式，和驗收時相同）。一次只跑一批（首頁和確認頁共用一把鎖） | `KV33_DIR`、`KV33_PY`、`KV33_DEV=cuda`（預設）/ `xpu` / `cpu` = 從哪一個開始試 |
 | 確認配對頁 | `/review`（`review.py`）：可靠度 ≥ 0.8 直接採用，其餘由人確認 | `REVIEW_LAN=0` |
-| 首頁的清單 | `schema["pairs"]`（「文件上所有的 key → value」）= `kv33.merge`：新系統的配對（`how = "kv33"`、`score` = q）＋ 規則的「依內容判型」與「勾選框」（值已經有的不重複）。所有頁的 E1–E4 跑完先顯示，再放掉 PaddleOCR、8 頁一批配對、更新清單 → 之後才是 E5 / E6 | `KV33=1`（預設）/ `0`；缺 `phase33_results/`、模型或 Python → 連結器 NEW（`kv_neural.py`）；配對失敗 → 那一批退回 NEW，`summary["kv33_error"]` 寫原因 |
+| 首頁的清單 | `schema["pairs"]`（「文件上所有的 key → value」）= `kv33.merge`：新系統的配對（`how = "kv33"`、`score` = q）＋ 規則的「依內容判型」與「勾選框」（值已經有的不重複）＋ 規則認得但找不到值的標籤（`value = null`）；格式和連結器 NEW 的清單相同：`slot`（固定欄位名稱或 `other`）、`key_box` / `value_box`（`kv33.origin` 把攤平、縮放、轉正、轉 90 度倒著還原，換回原圖的座標）。所有頁的 E1–E4 跑完先顯示，再放掉 PaddleOCR、8 頁一批配對、更新清單 → 之後才是 E5 / E6 | `KV33=1`（預設）/ `0`；缺 `phase33_results/`、模型或 Python → 連結器 NEW（`kv_neural.py`）；配對失敗 → 那一批退回 NEW，`summary["kv33_error"]` 寫原因 |
 | 不變的部分 | 核銷固定欄位（`slots`）、品項（`items`）都由規則產生，和換之前逐頁相同（56 頁） | — |
 | 同一頁每次的可靠度 | 配對時同一頁看四次再平均，其中三次把整頁平移、縮放一點並抖動每個框，種子是頁的編號（`enc33.predict`）：首頁固定用 p0、p1…→ 同一份檔案每次結果相同；確認頁的編號是亂數 → 會差一點 | — |
 | 結果（使用者的兩組單據，19 ＋ 24 份、其中 9 份重複；PROTOCOL11，只計分一次） | 清單 F1：發票 48.8 → 55.7、台灣單據 49.0 → 57.2，兩組平均 +7.5 [2.6, 14.7]；精確 65.2 → 87.7、60.6 → 85.9；召回 39.0 → 40.8、41.2 → 42.8（差的區間包含 0） | — |

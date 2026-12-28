@@ -5,7 +5,7 @@
      點 (x, y) 沿著斜率場走回頁面中線的高度：y' = y − ∫ s du = y − W·(t0·u + t1·u²/2 + t2·u·v)。
      行框 = [x0, 上緣兩角 y' 的平均, x1, 下緣兩角 y' 的平均]。
 drift = 同一列左右兩端的高度差最大值（以行高為單位）；< MIN_DRIFT 的頁面完全不動；> MAX_DRIFT 或擬合不好（殘差 |s_i − s| 的加權中位數 > MAX_RES，多半是場景照或橫躺的頁面）也不動。
-門檻只看訓練用的照片池決定。
+門檻只看訓練用的照片池決定。攤平過的頁多寫 flat_by = [t0, t1, t2, 上緣補的 m, 原本的 H]，要把框換回影像座標時用（webapp/kv33.py）。
 python -I flat33.py --in a.jsonl --out b.jsonl [--stat 1]"""
 import argparse
 import json
@@ -62,7 +62,7 @@ def flat(r, thr=MIN_DRIFT):
     m = min(0, min(l["box"][1] for l in L))                 # 拉平後超出上緣 → 整頁往下移
     for l in L:
         l["box"][1] -= m; l["box"][3] -= m
-    o = reading_order(L); return dict(r, lines=[L[i] for i in o], H=max(H, math.ceil(max(l["box"][3] for l in L))), flat=round(d, 2), order=o), d
+    o = reading_order(L); return dict(r, lines=[L[i] for i in o], H=max(H, math.ceil(max(l["box"][3] for l in L))), flat=round(d, 2), flat_by=[float(t0), float(t1), float(t2), m, H], order=o), d
 
 
 def main():

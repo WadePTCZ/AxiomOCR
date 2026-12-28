@@ -32,7 +32,7 @@ Non-commercial (CC BY-NC-SA 4.0). The 90% goal was **not** reached: strict F1 is
 在 Windows 的 Git Bash 裡、GitHub 程式碼的資料夾下執行。測過的版本：Python 3.12、torch 2.15、transformers 5.23、scikit-learn 1.9.1、OpenVINO 2026.5、PaddleOCR 3.8.0。
 
 ```bash
-export P33="$PWD/output/E4_constraint_solver/kv_phase33" CUDA_VISIBLE_DEVICES=-1
+export P33="$PWD/output/E4_constraint_solver/kv_phase33"
 # 1. 底模與第二個讀字模型（從原廠下載，約 11 GB）
 hf download jhu-clsp/mmBERT-base --local-dir "$P33/models/mmBERT-base"
 hf download EuroBERT/EuroBERT-2.1B --include "config.json" "model.safetensors" "tokenizer*" "special_tokens_map.json" --local-dir "$P33/models/EuroBERT-2.1B"
@@ -42,14 +42,14 @@ pip install wordfreq==3.1.1 && python -I phase33_results/lang33.py
 # 3. 網頁：start.bat 開啟之後點「確認配對」，會自動找到這個資料夾。
 #    或用命令列：清單是 [{"id": "a", "image": "絕對路徑"}]
 python -I webapp/kv33.py list.json work
-# → work/pairs.json：{頁 id: [{key, value, kb, vb, page, p, q}]}；kb、vb 是標籤與值的框，q 是可靠度
+# → work/pairs.json：{頁 id: [{key, value, kb, vb, page, p, q}]}；kb、vb 是標籤與值的框（流程轉正、縮放之後的頁面座標；網頁的 API 會換回原圖），q 是可靠度
 ```
 
-驗收時用的是 `phase33_results/sys34.sh`（讀字）與 `pair34.py`（配對），結果相同；用法見檔案開頭，路徑都要寫絕對路徑。
+驗收時用的是 `phase33_results/sys34.sh`（讀字）與 `pair34.py`（配對），結果相同；用法見檔案開頭，路徑都要寫絕對路徑，並先設 `CUDA_VISIBLE_DEVICES=-1`（要用 NVIDIA 顯示卡時加 `--dev cuda`，會用 `KV33_GPU` 指定的那一張，預設 0）。
 
 記憶體建議 32 GB：實測配對那一步會讓可用記憶體最多少 12.6 GB（大編碼器的權重就有 8.4 GB）；16 GB 的電腦沒有測過，很可能要靠分頁檔而變慢。
 
-配對預設用 CPU，估計一頁要 5 分鐘以上（只實測過大編碼器的一個視角：95 秒，一頁要算四個）。開發機用的是 Intel 內建顯示晶片（裝了 torch XPU 版的虛擬環境，放在 `webapp/.venv_xpu`，會自動使用）：一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘。
+配對的兩個編碼器自動選裝置：NVIDIA 顯示卡（torch 是 CUDA 版、有 5 GB 可用的顯示記憶體）→ Intel 內建顯示晶片 → CPU；環境變數 `KV33_DEV`（`cuda`、`xpu`、`cpu`）指定從哪一種開始試。只用 CPU 時估計一頁要 5 分鐘以上（只實測過大編碼器的一個視角：95 秒，一頁要算四個）。內建顯示晶片（裝了 torch XPU 版的虛擬環境，放在 `webapp/.venv_xpu`，會自動使用）：一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘。
 
 ## 訓練資料
 

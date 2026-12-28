@@ -1,6 +1,6 @@
 """Phase 33（300）：下一版的配對流程。讀字完成的工作夾 → 每個純編碼器各自的機率（4 個視角）→ 平均（切分機率先平均、段落固定後再平均角色／前一段／連結）→ 驗證器 → 配對與可靠度 q。
 執行時沒有 VLM、沒有語言模型。
-python -I pair34.py --work <sys34.sh 的工作夾> --ds tw|intl --models L2,E210d --verifier <verify34.py fit 的模型> [--dev cpu|xpu] [--threads 6]
+python -I pair34.py --work <sys34.sh 的工作夾> --ds tw|intl --models L2,E210d --verifier <verify34.py fit 的模型> [--dev cpu|xpu|cuda] [--threads 6]
 輸出：<工作夾>/pairs34.json（或 --out 的檔名；{頁 id: [{key, value, kb, vb, page, p, q}]}）；中間檔 z_<模型>.pt、raw_<模型>.pt、one_<模型>.pt、raw_mix_<模型…>.pt、pc_mix_<模型…>.pt
 whole：整行只有一個用空格當千分位的數字（196 900.00、5 197.83 CZK）→ 數字中間不切（平均與單一模型都是；訓練標籤裡這種行 98% 是一個數字）。沒有小數也沒有幣別的「6 157」分不清是不是兩格，由模型決定
 mix ：python -I pair34.py --mix L2,E210d --z <L2 的特徵.pt>,<E210d 的特徵.pt> --out <前綴>          只做平均（開發資料用）→ <前綴>.pt、<前綴>_pc.pt"""
@@ -59,7 +59,7 @@ def main():
     w, ms, run = Path(a.work), a.models.split(","), lambda *x: subprocess.run([sys.executable, "-I", *map(str, x)], check=True, cwd=HERE)
     for m in ms:
         if not (w / f"z_{m}.pt").exists():
-            run("enc34.py", "predict", "--run", m, "--data", w / "pages_f.jsonl", "--out", w / f"raw_{m}.pt", "--z", w / f"z_{m}.pt", "--views", 4, "--dev", a.dev, "--threads", a.threads)
+            run("enc39.py" if a.dev == "cuda" else "enc34.py", "predict", "--run", m, "--data", w / "pages_f.jsonl", "--out", w / f"raw_{m}.pt", "--z", w / f"z_{m}.pt", "--views", 4, "--dev", a.dev, "--threads", a.threads)
     n = "mix_" + "_".join(ms); o, pc = mix(ms, [w / f"z_{m}.pt" for m in ms]); torch.save(o, w / f"raw_{n}.pt"); torch.save(pc, w / f"pc_{n}.pt")
     if len(ms) > 1: [torch.save(mix([m], [w / f"z_{m}.pt"])[0], w / f"one_{m}.pt") for m in ms]          # 各模型自己的解碼（投票用）
     run("verify34.py", "apply", "--model", a.verifier, "--work", w, "--ds", a.ds, "--pc", w / f"pc_{n}.pt", "--src", f"mix={w / f'raw_{n}.pt'}", *[x for m in ms if len(ms) > 1 for x in ("--src", f"{m}={w / f'one_{m}.pt'}")], "--out", w / a.out if a.out else w / "pairs34.json", *(["--more", w / a.more] if a.more else []))
