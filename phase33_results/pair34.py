@@ -29,6 +29,21 @@ def whole(r, cut):
     return {(l, c): 0.0 if l in N and N[l][0] < c < N[l][1] else p for (l, c), p in cut.items()} if N else cut
 
 
+def union(A):
+    """各模型看到的段不一樣（字太多的頁：詞表不同 → 截斷的位置不同）→ 取聯集，每一格只平均看得到它的模型"""
+    end = {}
+    for _, o in A:
+        for l, a, b in o["segs"]: end[l, a] = max(end.get((l, a), 0), b)
+    S = sorted(end); at = {k: i for i, k in enumerate(S)}; n = len(S); out = {"segs": [[l, a, end[l, a]] for l, a in S]}
+    for q in A[0][1]:
+        if q == "segs": continue
+        x = torch.zeros(n, n + 1 if q in ("prev", "link") else A[0][1][q].size(1)); t = x.clone()
+        for w, o in A:
+            i = torch.tensor([at[l, a] for l, a, _ in o["segs"]]); j = torch.cat([i, torch.tensor([n])]) if q in ("prev", "link") else torch.arange(x.size(1)); x[i[:, None], j[None]] += w * o[q].float(); t[i[:, None], j[None]] += w
+        x = x / t.clamp(min=1e-9); out[q] = (x / x.sum(1, keepdim=True).clamp(min=1e-9)).half()
+    return out
+
+
 @torch.no_grad()
 def mix(models, files):
     """→ ({頁: 平均後的機率}, {頁: {(行, 字): 平均切分機率}})；和 enc33.fuse 相同（權重相同），多回傳切分機率"""
@@ -40,14 +55,14 @@ def mix(models, files):
         M.append((heads(m), d))
     out, PC = {}, {}
     for k in M[0][1]:
-        P = []
+        P, see = [], [set(d[k][0][1]["tl"]) for _, d in M]
         for H, d in M:
             e = d[k][0][1]; pc = torch.stack([torch.sigmoid(H.cut_logits(z)) for _, _, z in d[k]]).mean(0).tolist(); P.append(dict(reversed([((l, c), p) for l, c, p, f in zip(e["tl"], e["ta"], pc, e["first"]) if not f])))
-        cut = {q: sum(p[q] for p in P) / len(P) for q in set.intersection(*(set(p) for p in P))}; cut = PC[k] = whole(M[0][1][k][0][0], cut); A = []
+        cut = {q: sum(p[q] for p in V) / len(V) for q in set().union(*P) for V in [[p for p, s in zip(P, see) if q[0] in s]] if all(q in p for p in V)}; cut = PC[k] = whole(M[0][1][k][0][0], cut); A = []
         for H, d in M:
             for r, e, z in d[k]:
                 A.append((1 / len(M) / len(d[k]), K.infer(H, r, e, z, pc=[cut.get(q, 0.0) if q != p else 0.0 for p, q in zip([None, *zip(e["tl"], e["ta"])], zip(e["tl"], e["ta"]))])))
-        out[k] = {"segs": A[0][1]["segs"], **{q: sum(w * a[q] for w, a in A).half() for q in A[0][1] if q != "segs"}}
+        out[k] = {"segs": A[0][1]["segs"], **{q: sum(w * a[q] for w, a in A).half() for q in A[0][1] if q != "segs"}} if len({len(a["segs"]) for _, a in A}) == 1 else union(A)
     return out, PC
 
 

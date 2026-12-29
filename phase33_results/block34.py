@@ -109,7 +109,7 @@ def repair(P, lines, L, on="ABCDE", g=None):
         if p.get("vb") and p.get("kb"):
             SP[p["n"]] = spans(p["kb"], lines), spans(p["vb"], lines)
             for S in SP[p["n"]]: [use[l].add(p["n"]) for l, _, _ in S]
-    gone, new = set(), []
+    gone, new, Q = set(), [], list(P)                      # Q = P ＋ 後來補的（use 裡的編號會指到補的那幾組）
     col = lambda kb, B, n: column(kb, B, [(q["key"], q["kb"][0], q["vb"]) for q in P if q["n"] != n and q.get("kb") and q.get("vb")])      # noqa: E731
     if "A" in on:
         for p in P:
@@ -124,14 +124,14 @@ def repair(P, lines, L, on="ABCDE", g=None):
         for i, l in enumerate(lines):
             t = re.sub(r"[\s:：]+$", "", l["text"]); kb = l["box"]; h = max(4.0, kb[3] - kb[1]); mid = (kb[1] + kb[3]) / 2
             if use.get(i) or not party(t) or h > kb[2] - kb[0]: continue      # 直排的標籤不補
-            free = lambda j: j != i and all(house(P[n], j, use, L, lines[j]["text"]) for n in use.get(j, ())) and text(lines[j]["text"], L)      # noqa: E731
+            free = lambda j: j != i and all(house(Q[n], j, use, L, lines[j]["text"]) for n in use.get(j, ())) and text(lines[j]["text"], L)      # noqa: E731
             C = [j for j, q in enumerate(lines) if q["box"][0] >= kb[2] - 0.3 * h and q["box"][0] - kb[2] <= 8 * h and abs((q["box"][1] + q["box"][3]) / 2 - mid) < 0.6 * h]; j = min(C, key=lambda j: lines[j]["box"][0]) if C else None
             if j is None or not free(j):
                 C = [j for j, q in enumerate(lines) if 0.5 * h < q["box"][1] - kb[1] <= 3.0 * h and kb[0] - 1.5 * h <= q["box"][0] <= kb[2]]; j = min(C, key=lambda j: lines[j]["box"][1]) if C else None
             if j is None or not free(j): continue
-            R, G = grow(lines[j]["box"], [lines[j]["box"][0]], h, P, use, lines, L, {i, j}, j, g, step(kb, lines[j]["box"])); R = [j, *R]; T = [lines[k]["text"].strip() for k in R]; G |= use.get(j, set())
+            R, G = grow(lines[j]["box"], [lines[j]["box"][0]], h, Q, use, lines, L, {i, j}, j, g, step(kb, lines[j]["box"])); R = [j, *R]; T = [lines[k]["text"].strip() for k in R]; G |= use.get(j, set())
             if len(R) < 2 and (len(T[0].split()) < 3 or let(T[0]) < 6 or lines[j]["box"][1] - kb[1] > 2.0 * h) or not any(map(str.isdigit, "".join(T))) or all(re.match(r"\d{3,6}\s?\D", z) for z in T) or col(kb, [lines[k]["box"] for k in R], -1): continue
-            new.append({"key": t, "value": " ".join(T), "kb": [kb], "vb": [lines[k]["box"] for k in R], "page": P[0].get("page", 0) if P else 0, "p": 0.5, "q": 0.5, "n": len(P) + len(new), "add": "B"}); gone |= G; [use[k].add(new[-1]["n"]) for k in [i, *R]]
+            new.append({"key": t, "value": " ".join(T), "kb": [kb], "vb": [lines[k]["box"] for k in R], "page": P[0].get("page", 0) if P else 0, "p": 0.5, "q": 0.5, "n": len(P) + len(new), "add": "B"}); gone |= G; Q.append(new[-1]); [use[k].add(new[-1]["n"]) for k in [i, *R]]
     if "C" in on:
         for p in P:
             if p["n"] in gone or p["n"] not in SP or len(SP[p["n"]][1]) < 2 or p.get("add"): continue
