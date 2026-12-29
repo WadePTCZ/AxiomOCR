@@ -3,6 +3,7 @@
 #
 # torch 另外安裝（LiLT 店名模型、E5 決策模型、E6 OCRia-1 需要；E1–E4 不需要）：
 #   NVIDIA GPU（RTX 50 系列需要 CUDA ≥ 12.8）：pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu130
+#   GTX 10 系列（例如 1070 Ti；cu130 版沒有它的核心）：上面的網址改成 https://download.pytorch.org/whl/cu126（torch 2.14 是最後一個有 cu126 的版本）
 #   E6 的解碼編譯（較快）需要與 torch 相容的 triton（Windows：triton-windows）；沒有時 E6 自動改用不編譯的解碼（結果相同、較慢）。
 #   只有 CPU：                                pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
 # 不要另外安裝 opencv-python-headless：會和 paddlex 依賴的 opencv-contrib-python 寫進同一個 cv2 資料夾而壞掉。

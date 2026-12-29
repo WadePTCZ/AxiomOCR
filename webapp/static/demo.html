@@ -518,6 +518,7 @@ function renderPanel() {
   if (sm.gt) parts.push(`GT 對到 <b>${sm.gt.n_matched}/${sm.gt.n_gt}</b>；準確率 ${METHODS.filter(m => ran(m) && m !== "E6").map(m => `${m} <b>${sm.gt.accuracy[m] == null ? "—" : (sm.gt.accuracy[m] * 100).toFixed(1) + "%"}</b>`).join("　")}`);
   if (sm.plan) parts.push(`執行 <b>${esc(sm.plan.methods ? sm.plan.methods.join("、") : sm.plan.upto)}</b>${["kb", "ring", "rec2", "kie"].filter(k => sm.plan[k] === false).length ? `（關閉：${["kb", "ring", "rec2", "kie"].filter(k => sm.plan[k] === false).map(k => ({kb: "知識層", ring: "環狀章", rec2: "第二辨識模型", kie: "國外排序器"})[k]).join("、")}）` : ""}`);
   if (sm.pending) parts.push(`<b>${esc(String(sm.pending).replace(/,/g, "、"))} 執行中</b>：先顯示已完成的結果，完成後自動更新`);
+  if (sm.kv33_judge === false) parts.push(`<span class="bad">決策模型沒有跑成功，E5 的配對和 E4 相同</span>`);
   if (sm.kv33_error) parts.push(`<span class="bad">新的配對系統沒有跑成功，這一頁用原本的連結器</span>（${esc(sm.kv33_error)}）`);
   $("#summary").innerHTML = parts.map(p => `<span>${p}</span>`).join("");
   if (S.method === "CMP") { L.innerHTML = compareTable(d); bindRows(L); return; }
@@ -587,7 +588,7 @@ function schemaCard(d, m) {
   const prs = sc.pairs || [], low = prs.filter(p => p.how === "kv33" && p.score < 0.8).length;
   if (prs.length) {
     const miss = prs.filter(p => p.value == null).length;
-    h += `<details class="kv"><summary>文件上所有的 key → value（${prs.length} 組${low ? `，其中 ${low} 組請確認` : ""}${miss ? `；<span class="bad">${miss} 個 key 沒找到值</span>` : ""}${pendingOf("配對") ? "；正在重新配對，完成後自動更新" : ""}）</summary><table>` +
+    h += `<details class="kv"><summary>文件上所有的 key → value（${prs.length} 組${low ? `，其中 ${low} 組請確認` : ""}${miss ? `；<span class="bad">${miss} 個 key 沒找到值</span>` : ""}${pendingOf("配對") ? "；正在重新配對，完成後自動更新" : ""}${d.summary.kv33_judge && (m === "E5" || m === "E6") ? "；決策模型確認過沒把握的配對" : ""}）</summary><table>` +
       prs.map(p => `<tr><td class="k">${esc(p.key)}</td><td class="v">${p.value == null ? '<span class="bad">（沒有找到值）</span>' : esc(p.value)}` +
         `<span class="rule">${how(p)}</span></td></tr>`).join("") + `</table></details>`;
   }

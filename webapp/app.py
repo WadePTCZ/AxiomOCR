@@ -217,6 +217,9 @@ def worker():
             imgs = pimgs
             if pair:                                     # [Phase 35] 新系統配對：一批 8 頁一起跑（每頁約 1.5–3 分鐘），固定欄位已經先給網頁看了
                 PIPE.release_engine(); STATE["engine"] = "已放掉（把記憶體讓給配對；下一份文件自動載入）"
+                jd = kv33.judge() if stage5 else None    # [Phase 44] 勾了 E5：決策模型確認沒把握的配對（同一張顯示卡 → 先放掉固定欄位用的模型，要用時再載入）
+                if jd:
+                    PIPE.release_decider(); PIPE.release_vlm()
                 for b in range(0, len(pngs), review.BATCH):
                     e = min(b + review.BATCH, len(pngs)); t = time.time()
 
@@ -224,7 +227,7 @@ def worker():
                         job["stage"] = f"配對第 {b + 1}–{e} 頁（共 {len(pngs)} 頁）｜{m}"
                         job["log"].append([round(time.time() - job["t_start"], 1), job["stage"]])
                     try:
-                        prs = kv33.pages(pngs[b:e], UPLOADS / "_kv33", prog)
+                        prs = kv33.pages(pngs[b:e], UPLOADS / "_kv33", prog, jd)
                     except Exception as x:               # noqa: BLE001  失敗 → 這一批用原本的連結器，並在網頁上講明
                         traceback.print_exc(); prs = None; why = f"{type(x).__name__}: {x}"[:300]
                     for k in range(b, e):
@@ -232,7 +235,7 @@ def worker():
                         if prs is None:
                             res["summary"]["kv33_error"] = why; _kv_neural(imgs[k], res)
                         else:
-                            res["kv33"] = prs[k - b]; res["summary"]["timing"][f"配對（新系統，{e - b} 頁一起）"] = round(time.time() - t, 1)
+                            res["kv33"], res["kv33_e5"] = prs[k - b]; res["summary"]["kv33_judge"] = None if jd is None else res["kv33_e5"] is not None; res["summary"]["timing"][f"配對（新系統，{e - b} 頁一起）"] = round(time.time() - t, 1)
                         for s in list(res["schema_by"]):
                             _attach_schema(res, s)
                         job["pages"][k] = snap(res, rest)

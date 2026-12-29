@@ -67,7 +67,7 @@ def mix(models, files):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--work"); ap.add_argument("--ds"); ap.add_argument("--models"); ap.add_argument("--verifier"); ap.add_argument("--dev", default="cpu"); ap.add_argument("--threads", type=int, default=6); ap.add_argument("--mix"); ap.add_argument("--z"); ap.add_argument("--out"); ap.add_argument("--more", help="沒選上的候選另外存一個檔（verify34.py）")
+    ap = argparse.ArgumentParser(); ap.add_argument("--work"); ap.add_argument("--ds"); ap.add_argument("--models"); ap.add_argument("--verifier"); ap.add_argument("--dev", default="cpu"); ap.add_argument("--threads", type=int, default=6); ap.add_argument("--mix"); ap.add_argument("--z"); ap.add_argument("--out"); ap.add_argument("--more", help="沒選上的候選另外存一個檔（verify34.py）"); ap.add_argument("--judge", help="E5：決策模型的題目另外存一個資料夾（judge34.py）")
     a = ap.parse_args(_a[1:]); sys.stdout.reconfigure(encoding="utf-8")
     if a.mix:
         o, pc = mix(a.mix.split(","), a.z.split(",")); torch.save(o, a.out + ".pt"); torch.save(pc, a.out + "_pc.pt"); print("平均", a.mix, len(o), "頁"); return
@@ -77,7 +77,7 @@ def main():
             run("enc39.py" if a.dev == "cuda" else "enc34.py", "predict", "--run", m, "--data", w / "pages_f.jsonl", "--out", w / f"raw_{m}.pt", "--z", w / f"z_{m}.pt", "--views", 4, "--dev", a.dev, "--threads", a.threads)
     n = "mix_" + "_".join(ms); o, pc = mix(ms, [w / f"z_{m}.pt" for m in ms]); torch.save(o, w / f"raw_{n}.pt"); torch.save(pc, w / f"pc_{n}.pt")
     if len(ms) > 1: [torch.save(mix([m], [w / f"z_{m}.pt"])[0], w / f"one_{m}.pt") for m in ms]          # 各模型自己的解碼（投票用）
-    run("verify34.py", "apply", "--model", a.verifier, "--work", w, "--ds", a.ds, "--pc", w / f"pc_{n}.pt", "--src", f"mix={w / f'raw_{n}.pt'}", *[x for m in ms if len(ms) > 1 for x in ("--src", f"{m}={w / f'one_{m}.pt'}")], "--out", w / a.out if a.out else w / "pairs34.json", *(["--more", w / a.more] if a.more else []))
+    run("verify34.py", "apply", "--model", a.verifier, "--work", w, "--ds", a.ds, "--pc", w / f"pc_{n}.pt", "--src", f"mix={w / f'raw_{n}.pt'}", *[x for m in ms if len(ms) > 1 for x in ("--src", f"{m}={w / f'one_{m}.pt'}")], "--out", w / a.out if a.out else w / "pairs34.json", *(["--more", w / a.more] if a.more else []), *(["--judge", w / a.judge] if a.judge else []))
 
 
 if __name__ == "__main__":

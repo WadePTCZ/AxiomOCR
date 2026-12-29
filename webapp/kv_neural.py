@@ -252,7 +252,8 @@ def _windows(lens: List[int], budget: int, max_blk: Optional[int] = None) -> Lis
 
 def _amp(T, dev):
     """GPU：bf16 autocast（與 Phase 30R 的評估相同）；CPU：fp32（CPU 上的 bf16 在這台電腦慢到不能用，Phase 32 試過）。"""
-    return T.autocast("cuda", dtype=T.bfloat16, enabled=dev.type == "cuda")
+    dt = T.bfloat16 if T.cuda.is_bf16_supported(including_emulation=False) else T.float16      # [Phase 44] GTX 10 系列沒有 bf16
+    return T.autocast("cuda", dtype=dt, enabled=dev.type == "cuda")
 
 
 class _C4:

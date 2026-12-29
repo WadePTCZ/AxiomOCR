@@ -235,18 +235,40 @@ def fit(a):
     P = pickle.loads(Path(a.data).read_bytes()); P["A4"] = [] if a.photo else P.get("A4", []); M = train(P["D"] + P["A4"], 10); Path(a.out).write_bytes(pickle.dumps({"src": P["src"], "M": M})); print("來源", P["src"], "特徵", M[0].n_features_in_, "文件", len(P["D"]), "A4 頁", len(P.get("A4", [])))
 
 
+def finish(C, q, r, o, pb, L, new, more):
+    """候選 ＋ 可靠度 q → (配對, 沒選上的候選)；o = 平均後的機率、pb = 每一行的讀字機率"""
+    E = [{**{x: c[x] for x in ("kb", "vb", "page", "p", "key", "value")}, "q": round(float(y), 4)} for c, y in zip(C, q)]; S = pick(C, q); out = rules(stage([E[i] for i in S], r, L, ""), r, o, pb) if new else stage([E[i] for i in S], r, L)
+    if not more:
+        return out, []
+    same = {(nk(p["key"]), nv(p["value"])) for p in out}; rest = [i for i in range(len(C)) if i not in S and (nk(C[i]["key"]), nv(C[i]["value"])) not in same]; return out, [E[rest[j]] for j in pick([C[i] for i in rest], q[rest], 0.15)]
+
+
+def judged(a):
+    """Phase 44（E5）：apply --judge 存下來的候選 ＋ 決策模型的答案（judge34.py）→ 第二個驗證器 → 配對。其他步驟和 apply 相同"""
+    import torch
+    import judge34 as J
+    P = pickle.loads(Path(a.model).read_bytes()); assert P["out"] == "TI" and P["judge"]; D, A = pickle.loads((Path(a.judge) / "state.pkl").read_bytes()), J.answers(a.judge); L, w, out, more = labels(), Path(a.work), {}, {}; R = torch.load(a.src[0].split("=", 1)[1], weights_only=False)
+    for i in (json.loads(l)["id"] for l in open(w / "pages_f.jsonl", encoding="utf-8")):
+        out[i], more[i] = [], []
+        if i in D:                                          # 空白頁沒有候選
+            r, C, X = D[i]; q = prob(P["M"], np.concatenate([X, J.feats(C, [A.get((i, j), np.nan) for j in range(len(C))], cover)], 1)) if C else np.zeros(0); out[i], more[i] = finish(C, q, r, R[f"{r['ds']}|{i}"], load_probs(w / "ctc", i), L, True, a.more)
+    if a.more:
+        Path(a.more).write_text(json.dumps(more, ensure_ascii=False), encoding="utf-8")
+    Path(a.out).write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8"); print(len(out), "頁", sum(map(len, out.values())), "組")
+
+
 def apply(a):
     import torch
     P = pickle.loads(Path(a.model).read_bytes()); src = [s.split("=", 1) for s in a.src]; assert [n for n, _ in src] == P["src"], P["src"]; new = P.get("out") == "TI"
-    L, w, out, more = labels(), Path(a.work), {}, {}; R = [(n, torch.load(f, weights_only=False)) for n, f in src]; PC = defaultdict(dict) if a.pc == "none" else torch.load(a.pc, weights_only=False); O = {(r := json.loads(l))["id"]: r for l in open(w / "pages.jsonl", encoding="utf-8")}
+    L, w, out, more, ask = labels(), Path(a.work), {}, {}, []; R = [(n, torch.load(f, weights_only=False)) for n, f in src]; PC = defaultdict(dict) if a.pc == "none" else torch.load(a.pc, weights_only=False); O = {(r := json.loads(l))["id"]: r for l in open(w / "pages.jsonl", encoding="utf-8")}
     for l in open(w / "pages_f.jsonl", encoding="utf-8"):
         r = json.loads(l); k = f"{r['ds']}|{r['id']}"
         if not r["lines"]:                                  # 空白頁：編碼器沒有輸出
             out[r["id"]], more[r["id"]] = [], []; continue
-        pb = load_probs(w / "ctc", r["id"]); C, X = page(r, O[r["id"]], pb, [(n, x[k]) for n, x in R], L, a.ds == "tw", PC[k], new); q = prob(P["M"], X)
-        E = [{**{x: c[x] for x in ("kb", "vb", "page", "p", "key", "value")}, "q": round(float(y), 4)} for c, y in zip(C, q)]; S = pick(C, q); out[r["id"]] = rules(stage([E[i] for i in S], r, L, ""), r, R[0][1][k], pb) if new else stage([E[i] for i in S], r, L)
-        if a.more:
-            same = {(nk(p["key"]), nv(p["value"])) for p in out[r["id"]]}; rest = [i for i in range(len(C)) if i not in S and (nk(C[i]["key"]), nv(C[i]["value"])) not in same]; more[r["id"]] = [E[rest[j]] for j in pick([C[i] for i in rest], q[rest], 0.15)]
+        pb = load_probs(w / "ctc", r["id"]); C, X = page(r, O[r["id"]], pb, [(n, x[k]) for n, x in R], L, a.ds == "tw", PC[k], new); q = prob(P["M"], X); out[r["id"]], more[r["id"]] = finish(C, q, r, R[0][1][k], pb, L, new, a.more); ask.append((r, C, X, q))
+    if a.judge:
+        import judge34
+        print("決策模型的題目", judge34.put(a.judge, ask))
     if a.more:
         Path(a.more).write_text(json.dumps(more, ensure_ascii=False), encoding="utf-8")
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8"); print(len(out), "頁", sum(map(len, out.values())), "組")
@@ -271,5 +293,5 @@ def cv(a):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd"); ap.add_argument("--src", action="append", default=[]); ap.add_argument("--out"); ap.add_argument("--pc", help="nb34.py 的平均切分機率"); ap.add_argument("--data"); ap.add_argument("--seeds", type=int, default=3); [ap.add_argument(f"--{x}") for x in ("model", "work", "ds", "a4", "a4pc", "more")]; ap.add_argument("--a4src", action="append", default=[]); ap.add_argument("--t", type=float, default=0.3); ap.add_argument("--plus", action="store_true", help="cv：每一折都另外加 A4 頁練"); ap.add_argument("--photo", action="store_true", help="fit：不加 A4 頁")
-    a = ap.parse_args(_a[1:]); sys.stdout.reconfigure(encoding="utf-8"); {"cand": cand, "cv": cv, "fit": fit, "apply": apply}[a.cmd](a)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd"); ap.add_argument("--src", action="append", default=[]); ap.add_argument("--out"); ap.add_argument("--pc", help="nb34.py 的平均切分機率"); ap.add_argument("--data"); ap.add_argument("--seeds", type=int, default=3); [ap.add_argument(f"--{x}") for x in ("model", "work", "ds", "a4", "a4pc", "more", "judge")]; ap.add_argument("--a4src", action="append", default=[]); ap.add_argument("--t", type=float, default=0.3); ap.add_argument("--plus", action="store_true", help="cv：每一折都另外加 A4 頁練"); ap.add_argument("--photo", action="store_true", help="fit：不加 A4 頁")
+    a = ap.parse_args(_a[1:]); sys.stdout.reconfigure(encoding="utf-8"); {"cand": cand, "cv": cv, "fit": fit, "apply": apply, "judged": judged}[a.cmd](a)

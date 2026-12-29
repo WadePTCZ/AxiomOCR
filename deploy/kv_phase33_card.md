@@ -38,8 +38,8 @@ Non-commercial (CC BY-NC-SA 4.0). The 90% goal was **not** reached: strict F1 is
 export P33="$PWD/output/E4_constraint_solver/kv_phase33"
 # 1. 底模與第二個讀字模型（從原廠下載，約 11 GB）
 hf download jhu-clsp/mmBERT-base --local-dir "$P33/models/mmBERT-base"
-hf download EuroBERT/EuroBERT-2.1B --include "config.json" "model.safetensors" "tokenizer*" "special_tokens_map.json" --local-dir "$P33/models/EuroBERT-2.1B"
-hf download Yesianrohn/OpenOCRv2 --include "rec_ctc/*" "modeling_openocrv2_rec_ctc.py" --local-dir "$P33/models/openocrv2"
+hf download EuroBERT/EuroBERT-2.1B --include "config.json" --include "model.safetensors" --include "tokenizer*" --include "special_tokens_map.json" --local-dir "$P33/models/EuroBERT-2.1B"
+hf download Yesianrohn/OpenOCRv2 --include "rec_ctc/*" --include "modeling_openocrv2_rec_ctc.py" --local-dir "$P33/models/openocrv2"
 # 2. 詞頻表（wordfreq，資料是 CC BY-SA 4.0，所以不放在這裡）
 pip install wordfreq==3.1.1 && python -I phase33_results/lang33.py
 # 3. 網頁：start.bat 開啟之後點「確認配對」，會自動找到這個資料夾。

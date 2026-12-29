@@ -20,9 +20,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT, S = HERE.parent, HERE.parent / "phase33_results"
 READ = {"KV_NEURAL": "0", "OCR_DEVICE": "cpu", "OV_THREADS": "4", "OCR_DET_BOX_THRESH": "0.25", "OCR_DET_THRESH": "0.15", "SHRINK_T": "40", "SHRINK_H": "32"}      # 和 sys34.sh 的 DET 相同
-NEED = ("nb/ver_final.pkl", "recft/final/PP-OCRv6_medium_rec.onnx", "tw/labels33.json", "tw/lang33.pkl", "models/mmBERT-base/pytorch_model.bin", "models/EuroBERT-2.1B/model.safetensors", "models/openocrv2/rec_ctc/model.safetensors")
+NEED = ("nb/ver_final.pkl", "recft/final/PP-OCRv6_medium_rec.onnx", "tw/labels33.json", "tw/lang33.pkl", "models/mmBERT-base/pytorch_model.bin", "models/EuroBERT-2.1B/model.safetensors", "models/EuroBERT-2.1B/config.json", "models/openocrv2/rec_ctc/model.safetensors", "models/openocrv2/rec_ctc/config.json", "models/openocrv2/modeling_openocrv2_rec_ctc.py")
 OURS = re.compile(r"(OCR|KV|VLM|DECIDER|OV|FLAGS|PADDLE|UPSCALE|SHRINK|ITEMS|KIE|LILT|SELLER|TRANSIT|TRANSPORT|ADDR|TEMPLATE|MODELS|E\d)_(?!ASCII_DIR)|(CHECKBOX|LINE_FORM|DOC_SPLIT|KEY_FUZZY|KNOWN_PARTIES|LOW_MEM|LAZY_LOAD|UPSCALE|HEADS|WRAP|OPTS|HF_HUB_OFFLINE)$")      # 網頁自己的設定：不帶進流程，結果才會和驗收時相同
 _PY, _ONE = {}, threading.Lock()
+GPU = "import importlib.util as u, sys, torch; (torch.ones(2, device='cuda') * 2).sum().item(); "      # 真的算一次才算數：這個 torch 沒有編進去的顯示卡（例如 cu130 版遇到 GTX 10 系列），is_available() 也是 True
 
 
 def home():
@@ -43,8 +44,8 @@ def python():
 
 def devices():
     """兩個編碼器可以用的 [(Python, 裝置)]，由快到慢；前一個失敗（例如顯示記憶體被別的程式占用）就換下一個。環境變數 KV33_DEV = cuda（預設）、xpu、cpu：從哪一個開始試"""
-    if "cuda" not in _PY:                                 # 只查一次：有 NVIDIA 驅動，而且 torch 是 CUDA 版
-        _PY["cuda"] = bool(shutil.which("nvidia-smi")) and subprocess.run([python(), "-I", "-c", "import sys, torch; sys.exit(not torch.cuda.is_available())"], capture_output=True).returncode == 0
+    if "cuda" not in _PY:                                 # 只查一次：有 NVIDIA 驅動，而且 torch 能用這張顯示卡
+        _PY["cuda"] = bool(shutil.which("nvidia-smi")) and subprocess.run([python(), "-I", "-c", GPU], capture_output=True).returncode == 0
     x = HERE / ".venv_xpu/Scripts/python.exe"; o = ["cuda", "xpu", "cpu"]; o = o[o.index(os.environ.get("KV33_DEV", "cuda")):]
     return [(p, d) for p, d, ok in ((python(), "cuda", _PY["cuda"]), (str(x), "xpu", x.exists()), (python(), "cpu", True)) if ok and d in o]
 
@@ -54,7 +55,7 @@ def missing():
     if not (S / "pair34.py").exists():
         return "找不到 phase33_results/ 的程式（部署包沒有放）：請在完整的程式碼資料夾裡開網頁"
     if home() is None:
-        return "還沒有下載 Phase 33 的模型（步驟見 README「確認配對」一節）"
+        return "還沒有下載 Phase 33 的模型，或檔案不完整（執行 setup.bat kv33；步驟見 README「確認配對」一節）"
     if python() is None:
         return "找不到裝了 torch、OpenVINO、scikit-learn 的 Python（環境變數 KV33_PY 可以指定）"
 
@@ -62,6 +63,19 @@ def missing():
 def on():
     """首頁要不要用新系統：KV33=0 關掉；缺程式、模型或 Python → 不用（首頁照舊用連結器 NEW）"""
     return os.environ.get("KV33", "1") != "0" and missing() is None
+
+
+def judge():
+    """[Phase 44] E5 的配對要用的（Python, 決策模型, 微調的 LoRA ＋ 第二個驗證器的資料夾）。沒有 NVIDIA 顯示卡、檔案或套件不齊、KV33_JUDGE=0 → None（E5 的配對和 E4 相同）"""
+    from model_paths import model_dir
+    m = model_dir("H2O-Lightning-4B"); d = Path(m).parent / "kv_judge" if m else None
+    if os.environ.get("KV33_JUDGE", "1") == "0" or not d or not all((d / x).exists() for x in ("ver_e5.pkl", "lora/adapter_model.safetensors")) or not shutil.which("nvidia-smi"):
+        return None
+    if "judge" not in _PY:
+        from vlm_client import worker_python
+        t = GPU + "sys.exit(any(u.find_spec(m) is None for m in ('transformers', 'bitsandbytes', 'peft')))"
+        _PY["judge"] = next((str(p) for p in (worker_python(), ROOT / "output/runtime/py312/python.exe", python()) if p and Path(p).exists() and subprocess.run([str(p), "-I", "-c", t], capture_output=True).returncode == 0), None)
+    return (_PY["judge"], m, d) if _PY["judge"] else None
 
 
 def origin(r, it, size):
@@ -82,34 +96,34 @@ def hull(B, f, size):
     return [clip(min(X), size[0]), clip(min(Y), size[1]), clip(max(X), size[0]), clip(max(Y), size[1])]
 
 
-def pages(pngs, work, prog=print):
-    """首頁切好的頁面（PNG 的內容）→ 每頁的配對 [{key, value, q, key_box, value_box}]（框是原圖的像素）。影像與中間檔放在 work，做完就刪（單據是私人的）"""
+def pages(pngs, work, prog=print, jd=None):
+    """首頁切好的頁面（PNG 的內容）→ 每頁的 (E4 的配對, E5 的配對或 None)，配對 = [{key, value, q, key_box, value_box}]（框是原圖的像素）。jd = judge()。影像與中間檔放在 work，做完就刪（單據是私人的）"""
     w = Path(work); shutil.rmtree(w, ignore_errors=True); w.mkdir(parents=True)
     try:
         L = [{"id": f"p{k}", "image": (w / f"p{k}.png").as_posix(), "pdf": True} for k in range(len(pngs))]      # pdf = 不要再切
         for x, b in zip(L, pngs):
             Path(x["image"]).write_bytes(b)
-        R = run(L, w / "run", prog); out = []
+        R = run(L, w / "run", prog, jd=jd); out = []
         for x, b in zip(L, pngs):
             q, z = R[x["id"]], struct.unpack(">II", b[16:24]); f = origin(q["page"], q["it"], z)
-            out.append([{"key": p["key"], "value": p["value"], "q": p["q"], "key_box": hull(p["kb"], f, z), "value_box": hull(p["vb"], f, z)} for p in q["pairs"]])
+            out.append([P if P is None else [{"key": p["key"], "value": p["value"], "q": p["q"], "key_box": hull(p["kb"], f, z), "value_box": hull(p["vb"], f, z)} for p in P] for P in (q["pairs"], q["pairs5"])])
         return out
     finally:
         shutil.rmtree(w, ignore_errors=True)
 
 
-def run(items, work, prog=print, n=2):
+def run(items, work, prog=print, n=2, jd=None):
     """一次只跑一批（首頁和確認頁共用；兩批一起跑記憶體不夠）。items、回傳值見 _run"""
     if not _ONE.acquire(blocking=False):
         prog("等另一批單據配對完"); _ONE.acquire()
     try:
-        return _run(items, work, prog, n)
+        return _run(items, work, prog, n, jd)
     finally:
         _ONE.release()
 
 
-def _run(items, work, prog, n):
-    """items = [{"id", "image"}]；→ {頁 id: {"page": 頁面紀錄, "it": 清單裡的那一筆（含轉了幾度）, "pairs": [...], "more": [...]}}"""
+def _run(items, work, prog, n, jd):
+    """items = [{"id", "image"}]；→ {頁 id: {"page": 頁面紀錄, "it": 清單裡的那一筆（含轉了幾度）, "pairs": [...], "more": [...], "pairs5": 決策模型確認過的配對（E5），沒有用 → None}}"""
     w = Path(work).resolve(); (w / "log").mkdir(parents=True, exist_ok=True); py, H = python(), home()
     env = {**{k: v for k, v in os.environ.items() if not OURS.match(k)}, "P33": H.as_posix(), "OCR_ONNX_DIR": (H / "recft/final").as_posix(), "OPENOCR_REC": "", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "ONEDNN_PRIMITIVE_CACHE_CAPACITY": "16384", "CUDA_VISIBLE_DEVICES": "-1"}
     load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))                       # noqa: E731
@@ -144,13 +158,20 @@ def _run(items, work, prog, n):
     prog("配對"); D = devices()
     for k, (exe, dev) in enumerate(D):
         try:
-            sh("pair", "pair34.py", "--work", w, "--ds", "tw", "--models", "MB,B21", "--verifier", H / "nb/ver_final.pkl", "--dev", dev, "--threads", 6, "--out", "pairs.json", "--more", "more.json", exe=exe, KV33_GPU=os.environ.get("CUDA_VISIBLE_DEVICES", "0")); break
+            sh("pair", "pair34.py", "--work", w, "--ds", "tw", "--models", "MB,B21", "--verifier", H / "nb/ver_final.pkl", "--dev", dev, "--threads", 6, "--out", "pairs.json", "--more", "more.json", *(["--judge", "judge"] if jd else []), exe=exe, KV33_GPU=os.environ.get("CUDA_VISIBLE_DEVICES", "0")); break
         except RuntimeError:
             if k == len(D) - 1:
                 raise
             prog(f"{dev} 不能用，改用 {D[k + 1][1]} 配對")
+    P5 = {}
+    if jd:                                                # [Phase 44] E5：決策模型只回答「是／否」的機率，第二個驗證器重新決定沒把握的配對
+        try:
+            prog("決策模型確認沒把握的配對"); sh("judge", "judge34.py", w / "judge", jd[1], jd[2] / "lora", exe=jd[0], CUDA_VISIBLE_DEVICES=os.environ.get("CUDA_VISIBLE_DEVICES", "0"), HF_HUB_OFFLINE="1")
+            sh("judge", "verify34.py", "judged", "--model", jd[2] / "ver_e5.pkl", "--work", w, "--judge", w / "judge", "--src", f"mix={w / 'raw_mix_MB_B21.pt'}", "--out", w / "pairs5.json"); P5 = load(w / "pairs5.json")
+        except RuntimeError as x:
+            prog(f"決策模型沒有跑成功，E5 的配對和 E4 相同（{str(x)[-200:]}）")
     P, M, I = load(w / "pairs.json"), load(w / "more.json"), {x["id"]: x for x in load(L)}
-    return {r["id"]: {"page": r, "it": I[r["doc"]], "pairs": P.get(r["id"], []), "more": M.get(r["id"], [])} for r in map(json.loads, open(F, encoding="utf-8"))}
+    return {r["id"]: {"page": r, "it": I[r["doc"]], "pairs": P.get(r["id"], []), "more": M.get(r["id"], []), "pairs5": P5.get(r["id"])} for r in map(json.loads, open(F, encoding="utf-8"))}
 
 
 def merge(old, new, up=1.0):

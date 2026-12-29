@@ -4,3 +4,7 @@ flash-linear-attention==0.6.0
 fla-core==0.6.0
 einops==0.8.2
 triton-windows==3.9.0.post30 ; sys_platform == "win32"
+
+# E5 的決策模型確認配對（judge34.py，Phase 44）：4 位元載入 ＋ LoRA；accelerate 在 requirements-base
+bitsandbytes==0.51.0
+peft==0.22.0

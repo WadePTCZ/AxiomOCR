@@ -1048,7 +1048,7 @@ def upscale_image(img: np.ndarray, k: float) -> np.ndarray:
 
 def load_document(path: Path, max_pages: int = 20) -> List[np.ndarray]:
     """jpg / png / pdf → BGR 影像清單。PDF 以 150 dpi 渲染（與基準集的 A4 1240×1754 相同尺度）；長邊上限 2400 px。"""
-    pages = []
+    path, pages = Path(path), []
     if path.suffix.lower() == ".pdf":
         import pypdfium2 as pdfium
         pdf = pdfium.PdfDocument(str(path))

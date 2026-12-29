@@ -72,8 +72,8 @@ def paddle_dir(name: str) -> Optional[str]:
 
 
 def onnx_path(name: str) -> Optional[str]:
-    """[Phase 18] OpenVINO 加速用的 ONNX（PaddleOCR det / rec 轉換而來）：OCR_ONNX_DIR、各 root 底下的 onnx/<模型名稱>.onnx。"""
-    cands = ([Path(os.environ["OCR_ONNX_DIR"])] if os.environ.get("OCR_ONNX_DIR") else []) + [r / "onnx" for r in roots()]
+    """[Phase 18] OpenVINO 加速用的 ONNX（PaddleOCR det / rec 轉換而來）：OCR_ONNX_DIR、各 root 底下的 onnx/<模型名稱>.onnx；[Phase 44] 沒有就用 Hugging Face 的 E4 模型庫附的 onnx/。"""
+    cands = ([Path(os.environ["OCR_ONNX_DIR"])] if os.environ.get("OCR_ONNX_DIR") else []) + [r / d for r in roots() for d in ("onnx", "E4_constraint_solver/onnx")]
     for d in cands:
         p = d / f"{name}.onnx"
         if p.exists():

@@ -153,7 +153,8 @@ def detect_paddle_device() -> str:
     try:
         import paddle
         if paddle.device.is_compiled_with_cuda() and paddle.device.cuda.device_count() > 0:
-            return "gpu:0"
+            a, b = paddle.device.cuda.get_device_capability()          # [Phase 44] 太舊的顯示卡（GTX 10 系列 = 6.1）：這個版本沒有它的核心（最低 7.5）→ CPU
+            return "gpu:0" if a * 10 + b >= min(paddle.version.cuda_archs() or [0]) else "cpu"
     except Exception:                                    # noqa: BLE001
         pass
     return "cpu"
@@ -714,10 +715,11 @@ class Decider:
     PREFILL, T_IMAGE = "Answer:", 1.0
 
     def __init__(self, model_id: str = "h2oai/h2o-lightning-4b"):
+        import importlib.util
         import sys
         import torch
-        if not torch.cuda.is_available() and "fla" not in sys.modules:
-            # [Phase 18] 沒有 CUDA：flash-linear-attention 的 Triton kernel 只能在 GPU 上跑（CPU 上第一次推論就報
+        if (not torch.cuda.is_available() or torch.cuda.get_device_capability(0)[0] < 7) and "fla" not in sys.modules:
+            # [Phase 18] 沒有 CUDA（[Phase 44] 或 GTX 10 系列：Triton 要 7.0 以上）：flash-linear-attention 的 Triton kernel 只能在 GPU 上跑（CPU 上第一次推論就報
             # 「0 active drivers」）→ 讓 import fla 失敗，transformers 自動改用 torch 的實作（部署包的 runtime 有裝 FLA）
             sys.modules["fla"] = None
         if not torch.cuda.is_available():
@@ -742,7 +744,13 @@ class Decider:
             Path(snapshot_download(model_id, ignore_patterns=["assets/*", "*.mp4"]))
         tok = AutoTokenizer.from_pretrained(local / "tokenizer")
         self.processor = AutoProcessor.from_pretrained(local, tokenizer=tok)
-        self.model = AutoModelForImageTextToText.from_pretrained(local, dtype=dtype, device_map="auto").eval()
+        kw = {"device_map": "auto"}
+        if torch.cuda.is_available() and torch.cuda.get_device_properties(0).total_memory < 10e9 and importlib.util.find_spec("bitsandbytes"):
+            # [Phase 44] 8 GB 的顯示卡放不下半精度的權重（約 9 GB）→ 4 位元；影像編碼器與輸出層不壓縮
+            from transformers import BitsAndBytesConfig
+            kw = {"device_map": {"": 0}, "quantization_config": BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+                                                                                    bnb_4bit_compute_dtype=dtype, llm_int8_skip_modules=["visual", "lm_head"])}
+        self.model = AutoModelForImageTextToText.from_pretrained(local, dtype=dtype, **kw).eval()
         head = self.model.get_output_embeddings()
         self._W, self._h = head.weight, {}
         head.register_forward_hook(lambda m, i, o: self._h.__setitem__("x", i[0][0, -1].float()))

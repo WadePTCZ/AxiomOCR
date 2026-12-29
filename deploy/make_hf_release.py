@@ -64,11 +64,13 @@ REPOS = [
          en="E4 + a 4B decision model (H2O-Lightning-4B) that only chooses among existing OCR candidates via option-letter probabilities, "
             "applied after the knowledge layer (knowledge-first).",
          what="E4 → 知識層 → 只剩歧義的欄位才問決策模型：把候選列成選項，取每個選項字母的機率（不生成新字）；有證據的值不問、有把握才換。"
-              "需要 NVIDIA GPU（約 9 GB）或很慢的 CPU 模式。**依賴 E4**（同一套 PaddleOCR 與知識層資料）。",
+              "Phase 44 起也確認 key → value 清單：E4 沒把握的配對，看圖回答「對／不對」的機率（`kv_judge/`）。"
+              "需要 NVIDIA GPU（約 9 GB；8 GB 的顯示卡用 4 位元）或很慢的 CPU 模式（確認配對一定要 NVIDIA GPU）。**依賴 E4**（同一套 PaddleOCR、知識層資料與配對系統）。",
          models=PADDLE + REC2 + [("H2O-Lightning-4B", "決策模型（4B，選擇題機率）", "h2oai/h2o-lightning-4b（base：Qwen/Qwen3.5-4B）", "Apache-2.0")],
          upto="E5", lic="apache-2.0", params=["E5_gate.json"], depends=["E4"],
          result="合成台灣 PO 基準集（欄位位置由模板給定）：99.70%（α = 1% 時每頁送人工 0.04 欄）；6 個資料集 3,137 份成對比較都不比 E4K 差。"
-                "**真實單據上沒有可量測的效果**（Phase 22：師大 10 張核銷欄位 ±0、第二批沒看過的台灣單據 37 張 ±0；key → value 配對不受決策模型影響）"),
+                "**真實單據的核銷欄位上沒有可量測的效果**（Phase 22：師大 10 張 ±0、第二批沒看過的台灣單據 37 張 ±0）。"
+                "**key → value 清單有幫助（Phase 44，`kv_judge/`）**：35 份沒拿來訓練的公開單據 F1 70.1 → 73.4（+3.3 [+1.1, +6.1]），開發用的 228 份 79.0 → 80.7（+1.7 [+0.9, +2.5]）；召回與精確都 90% 的目標仍然沒有達到"),
     dict(id="E6", folder="E6_dual_reader_ocria1", name="AxiomOCR-E6-dual-reader-ocria1", title="E6 雙讀者融合（E4 / E5 ＋ OCRia-1）",
          en="Dual-reader fusion: E4/E5 plus OCRia-1 (a 4B document VLM) as a second reader of the whole page; fusion rules decide per field.",
          what="OCRia-1 讀整頁（Markdown），與 E4 / E5 的每個欄位比對：兩個讀者一致就接受，不一致時依融合規則（fusion_params.json）與約束決定；"
@@ -136,7 +138,10 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
                  "在 WildReceipt train ＋ FATURA 訓練版型上微調，fp16） |\n"
                  "| `kv_linker.pkl` | 學習的 key → value 連結器（Phase 22；key 文字分類 ＋ 幾何的梯度提升樹；只用在「其他」類單據：表單、報告）。"
                  "在 [XFUND-zh](https://github.com/doc-analysis/XFUND) train 上訓練 → **依 XFUND 的 CC BY-NC-SA 4.0，這個檔案只限非商業使用、以相同授權散布** |\n\n"
-                 "放置：`knowledge/registry.sqlite`、`kie_ranker.pkl` 與 `webapp_data/*` 都複製到 GitHub 程式碼的 `webapp/data/`（見下方「安裝」）。\n")
+                 "放置：`knowledge/registry.sqlite`、`kie_ranker.pkl` 與 `webapp_data/*` 都複製到 GitHub 程式碼的 `webapp/data/`（見下方「安裝」）。\n\n"
+                 "### `onnx/`（沒有可用的 GPU 版 PaddleOCR 時，在處理器上讀字用）\n\n"
+                 "上面三個 PaddleOCR 模型用 paddle2onnx 2.1.0 轉成 ONNX（沒有重新訓練；Apache-2.0），給 OpenVINO 用，比 Paddle 的處理器版快約 10 倍。"
+                 "留在這裡就好，網頁會自己找到。\n")
     neural = ""
     if r["id"] == "E4" and (OUT / r["folder"] / "kv_neural_NEW").is_dir():      # [Phase 32b] 學習的 key → value 連結器 NEW
         neural = ("\n### `kv_neural_NEW/`（學習的 key → value 連結器，Phase 32；預設開啟，需要 torch ＋ timm）\n\n"
@@ -165,6 +170,14 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
                    "- 有把握的部分可以先用：q ≥ 0.8 的輸出精確 90.8%、拿得到 45.2% 的答案。\n"
                    "- 內容、執行步驟、訓練資料與限制：[`kv_phase33/MODEL_CARD.md`](" + blob + "/kv_phase33/MODEL_CARD.md)。\n"
                    "- **授權：只限非商業使用（CC BY-NC-SA 4.0）**；底模 mmBERT-base（MIT）、EuroBERT-2.1B（Apache-2.0）請從原廠下載。\n")
+    if r["id"] == "E5" and (OUT / r["folder"] / "kv_judge").is_dir():           # [Phase 44] 確認配對用的 LoRA ＋ 第二個驗證器
+        neural = ("\n### `kv_judge/`（確認 key → value 配對，Phase 44；要搭配 E4 的 `kv_phase33/` 與 GitHub 2026-12-30 之後的程式）\n\n"
+                  "E4 沒把握的配對（可靠度 0.03～0.97）各裁一塊圖，標籤畫藍框、值畫紅框，問 H2O-Lightning-4B（4 位元 ＋ 這裡的 LoRA）「對不對」；只讀「對」的機率，由第二個驗證器決定留不留。"
+                  "**不生成文字、不改字、不會多出新的配對**；但它是視覺語言模型（VLM），不想用 VLM 就用 E4。\n\n"
+                  "- 35 份沒拿來訓練的公開單據：F1 70.1 → **73.4**（+3.3 [+1.1, +6.1]），召回 62.3 → 64.8、精確 80.2 → 84.7。答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。\n"
+                  "- 需要 NVIDIA 顯示卡（最多約 5.7 GB）、`bitsandbytes`、`peft`。最簡單的安裝：GitHub 程式碼的 `setup.bat e5`（E4、配對系統的底模與這裡的檔案一次裝好；GTX 10 系列會自動改裝 CUDA 12.6 版的 torch）。\n"
+                  "- 檔案、成績、訓練資料與限制：[`kv_judge/README.md`](" + blob + "/kv_judge/README.md)。\n"
+                  "- **授權：只限非商業使用（CC BY-NC-SA 4.0）**：訓練資料含 XFUND、FUNSD、SROIE 等只限非商業或研究用途的資料集。\n")
     dep = ""
     if r.get("depends"):
         dep = ("\n> **依賴**：" + "、".join(f"[{d}](https://huggingface.co/{HF_USER}/{next(x['name'] for x in REPOS if x['id'] == d)})" for d in r["depends"])
@@ -179,6 +192,9 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
         dl += ["copy output\\E4_constraint_solver\\knowledge\\registry.sqlite webapp\\data\\",
                "copy output\\E4_constraint_solver\\kie_ranker.pkl webapp\\data\\",
                "xcopy /E /I output\\E4_constraint_solver\\webapp_data webapp\\data"]
+    if r["id"] == "E5":
+        dl += ["rem kv_judge 還需要這兩個套件與 E4 配對系統的底模（步驟見 E4 模型庫的 kv_phase33/MODEL_CARD.md）；全部一次裝好：setup.bat e5",
+               "python -m pip install --no-deps bitsandbytes==0.51.0 peft==0.22.0"]
     e6 = ""
     if r["upto"] == "E6":
         e6 = ("    if r_upk := res.get(\"upscale\"):           # 字太小時管線用放大的頁面 → E6 也用同一張\n"
@@ -196,8 +212,8 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
                     "不得用於與授權方競爭的服務（研究用途除外）。本倉庫重新散布 OCRia-1 的權重時一併附上原授權檔，"
                     "下載者同樣受該授權約束。OCRia-1 由 LlamaIndex, Inc. 釋出（https://huggingface.co/llamaindex/OCRia-1），本專案未修改其權重。\n")
     if r["id"] == "E5":
-        lic_note = ("\nH2O-Lightning-4B 由 H2O.ai 以 Apache-2.0 釋出（https://huggingface.co/h2oai/h2o-lightning-4b），本專案未修改其權重；"
-                    "原授權檔在 `H2O-Lightning-4B/LICENSE`。\n")
+        lic_note = ("\nH2O-Lightning-4B 由 H2O.ai 以 Apache-2.0 釋出（https://huggingface.co/h2oai/h2o-lightning-4b），本專案未修改 `H2O-Lightning-4B/` 裡的權重；"
+                    "原授權檔在 `H2O-Lightning-4B/LICENSE`。`kv_judge/`（LoRA 與第二個驗證器）是本專案訓練的：CC BY-NC-SA 4.0，只限非商業使用。\n")
     own = ("本專案自己擬合 / 訓練的參數（閘門 JSON、求解器參數、排序器 .pkl、LiLT 店名模型）由倉庫擁有者保留權利（尚未選定授權）；"
            "第三方權重依各自的授權（上表）。`.pkl` 是 scikit-learn 的 pickle：只載入你信任的檔案。")
     body = f"""# AxiomOCR — {r['title']}
@@ -221,7 +237,7 @@ E1 → E1b → E2 → E3 → E4 是逐步加上去的同一條管線（E2–E4 �
 |---|---|---|---|
 {mrows}{params}
 {extra}{neural}
-第三方權重都是官方釋出的版本，本專案**沒有**修改{"（例外：`kv_phase33/` 裡的辨識模型與編碼器是微調過的）" if "kv_phase33" in neural else ""}；每個模型資料夾裡的 `SHA256SUMS.txt` 可以檢查檔案是否完整。
+第三方權重都是官方釋出的版本，本專案**沒有**修改{"（例外：`kv_phase33/` 裡的辨識模型與編碼器是微調過的）" if r["id"] == "E4" and "kv_phase33" in neural else "（例外：`kv_judge/` 是本專案訓練的）" if "kv_judge" in neural else ""}；每個模型資料夾裡的 `SHA256SUMS.txt` 可以檢查檔案是否完整。
 
 ## 安裝與推論
 
@@ -287,6 +303,8 @@ def main():
             else:
                 (dst / "webapp_data").mkdir(exist_ok=True)
                 os.link(p, dst / "webapp_data" / x)
+        if r["id"] == "E4":                                       # [Phase 44] OpenVINO 用的 ONNX：從原始碼安裝的電腦也要有（部署包另外放在 output/onnx）
+            link_tree(PROJ / "onnx", dst / "onnx")
         orig = (src / "README.md").read_text(encoding="utf-8") if (src / "README.md").exists() else ""
         orig = orig.replace("\n# ", "\n### ").replace("\n## ", "\n#### ")
         if orig.startswith("# "):
@@ -298,7 +316,8 @@ def main():
                      "content": ", ".join(m[0] for m in r["models"]) + ("；" + ", ".join(r.get("params", [])) if r.get("params") else "")
                      + ("；webapp_data（LiLT、排序器）" if r.get("extra") else "")
                      + ("；kv_neural_NEW（key → value 連結器，非商業）" if (dst / "kv_neural_NEW").is_dir() else "")
-                     + ("；kv_phase33（Phase 33 的配對系統，非商業，首頁的清單與確認頁用）" if (dst / "kv_phase33").is_dir() else ""),
+                     + ("；kv_phase33（Phase 33 的配對系統，非商業，首頁的清單與確認頁用）" if (dst / "kv_phase33").is_dir() else "")
+                     + ("；kv_judge（確認配對的 LoRA ＋ 驗證器，非商業）" if (dst / "kv_judge").is_dir() else ""),
                      "size": human(n), "bytes": n,
                      "license": {"apache-2.0": "Apache-2.0", "other": "OCRia-1 License"}[r["lic"]] + ("（＋ 本專案參數）" if r.get("params") else ""),
                      "folder": str(dst)})

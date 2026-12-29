@@ -36,7 +36,8 @@ E4  約束求解：數量 × 單價 = 金額、Σ = 小計、稅 5%、總計、�
     → 國外單據：欄位角色排序器（梯度提升樹）、店名行排序器（LiLT）、地址行排序器、明細錨點
   ▼                                                                 ← E1–E4：零 VLM、零 LLM（部署包預設）
 E5  決策模型 H2O-Lightning-4B：知識層之後仍有歧義的欄位，把候選列成選項取機率（只挑選、不生成）
-E6  OCRia-1 讀整頁當第二讀者 → 與 E4 / E5 逐欄融合（唯一用到 VLM 的方法）
+    → key → value 清單：沒把握的配對，看圖回答「對／不對」的機率，再由第二個驗證器決定留不留（Phase 44）
+E6  OCRia-1 讀整頁當第二讀者 → 與 E4 / E5 逐欄融合（唯一會生成文字的 VLM；E5 的決策模型也看圖，但只回答選項）
   ▼
 頁面結果 JSON（E1–E6 同一種格式，見「輸出格式」）→ 網頁 / API / 部署包
 ```
@@ -48,7 +49,7 @@ E6  OCRia-1 讀整頁當第二讀者 → 與 E4 / E5 逐欄融合（唯一用到
 | E2 | 4 軌投票 | 95.03% | — |
 | E3 | 限定字元集 CTC ＋ N-best | 94.34% | — |
 | E4 | 約束求解 ＋ 知識層（零 VLM） | 99.31% | 師大 182 欄 97.8%（開發集）；FATURA 測試版型固定欄位 97.5%；**沒看過的台灣單據 40 張（測試集）：核銷欄位 58.2%、key → value 配對 37.9%** |
-| E5 | E4 ＋ 決策模型 | 99.70%（每頁送人工 0.04 欄，α = 1%） | 6 個資料集 3,137 份都不比 E4 差 |
+| E5 | E4 ＋ 決策模型 | 99.70%（每頁送人工 0.04 欄，α = 1%） | 6 個資料集 3,137 份都不比 E4 差；key → value 清單在 35 份沒拿來訓練的公開單據上 F1 73.4（E4 70.1，見 [Phase 44](#phase-44)） |
 | E6 | E4 / E5 ＋ OCRia-1 | — | 師大 182 欄 98.4%（開發集） |
 
 開發集 / 測試集如實標示：師大 10 張、台灣 15 張是開發集（規則看著它們設計）；FATURA 的 10 個測試版型與 Phase 21 的 Wikimedia Commons 台灣單據 40 張是測試集
@@ -109,6 +110,20 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 - 速度、核銷固定欄位與 API 格式都不變。**90% 的目標仍然沒有達到。**
 - 之前下載過 `kv_phase33/` 的人：先更新程式，再執行一次[下載指令](#使用)，只會重抓變動的檔案（約 227 MB）。舊的程式不能搭配新的權重；要留在舊版，下載時加 `--revision 56f884e`。
 
+<a id="phase-44"></a>
+**Phase 44（E5 的配對由決策模型確認，2026-12-30）**：E4 提出的配對裡，驗證器沒把握的（可靠度 0.03～0.97，平均每份 20～30 組）各裁一塊圖給決策模型看，標籤畫藍框、值畫紅框，只問「對不對」，只讀「對」的機率，再由第二個驗證器決定留不留。它**不生成文字、不改字、不會多出新的配對**；但它是視覺語言模型（VLM），不想用 VLM 就看 E4。決策模型用公開資料與開發單據微調過（LoRA）。
+
+| 單據 | E4 → E5 的 F1 | 差［95% 區間］ |
+|---|---|---|
+| 開發用的 228 份公開單據（依單據交叉驗證） | 79.0 → 80.7 | +1.7 [+0.9, +2.5] |
+| 35 份公開單據（第四輪，沒有拿來訓練） | 70.1 → 73.4 | +3.3 [+1.1, +6.1] |
+
+- 第四輪：召回 62.3 → 64.8、精確 80.2 → 84.7；20 份變好、9 份變差。這 35 份已經計過一次分，所以不是全新的驗收；70.1 是修正上一段那個小錯之後的 E4。
+- 換成更大的 9B 模型沒有比較好（開發頁和 4B 一樣），顯示記憶體卻要 11 GB 以上；有用的是微調。
+- 需要 E4 的配對系統（`kv_phase33/`，見[使用](#使用)）、NVIDIA 顯示卡（4 位元，確認時最多約 5.7 GB）、E5 模型庫的 `kv_judge/`，以及 `bitsandbytes`、`peft`（`setup.bat e5` 會全部裝好）。缺任何一樣時 E5 的配對和 E4 相同；`KV33_JUDGE=0` 可以關掉。
+- **8 GB、比較舊的顯示卡（GTX 10 系列，例如 1070 Ti）**：`setup.bat e5` 會改裝 CUDA 12.6 版的 torch。配對與決策模型用顯示卡（一次只載入一個），讀字用 CPU，E6 不能用（要約 10.5 GB）。只在 RTX 5060 Ti 上模擬過（數字格式、少掉的加速套件、8 GB 上限都照 1070 Ti 設定，兩種問題共 129 題的答案全部相同，確認配對時最多用 4.8 GB），還沒有在真的 GTX 10 系列上跑過。
+- **90% 的目標仍然沒有達到。**
+
 
 ## 模型
 
@@ -121,8 +136,8 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | E1b | [WadePTCZ/AxiomOCR-E1b-roi-rec-once](https://huggingface.co/WadePTCZ/AxiomOCR-E1b-roi-rec-once) | 133 MB | 同上 ＋ 選擇性閘門 |
 | E2 | [WadePTCZ/AxiomOCR-E2-tta-multitrack-vote](https://huggingface.co/WadePTCZ/AxiomOCR-E2-tta-multitrack-vote) | 157 MB | 同上 ＋ 第二辨識模型 RepSVTR |
 | E3 | [WadePTCZ/AxiomOCR-E3-charset-ctc-nbest](https://huggingface.co/WadePTCZ/AxiomOCR-E3-charset-ctc-nbest) | 157 MB | 同 E2（限定字元集的 CTC 解碼） |
-| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.4 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，首頁的 key → value 清單與「確認配對」頁用；`setup.bat` 不會下載，沒有它時首頁用 `kv_neural_NEW/`） |
-| E5 | [WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b](https://huggingface.co/WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b) | 8.9 GB | 同 E2 ＋ H2O-Lightning-4B 決策模型 |
+| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.6 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，首頁的 key → value 清單與「確認配對」頁用；`setup.bat kv33` 或 `e5` 才會下載，沒有它時首頁用 `kv_neural_NEW/`） |
+| E5 | [WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b](https://huggingface.co/WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b) | 9.0 GB | 同 E2 ＋ H2O-Lightning-4B 決策模型 ＋ `kv_judge/`（確認配對用的 LoRA 與第二個驗證器，只限非商業使用） |
 | E6 | [WadePTCZ/AxiomOCR-E6-dual-reader-ocria1](https://huggingface.co/WadePTCZ/AxiomOCR-E6-dual-reader-ocria1) | 9.8 GB | 同 E2 ＋ OCRia-1（VLM 第二讀者）＋ 融合參數 |
 
 ## 目錄
@@ -138,7 +153,8 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 ## 安裝
 
 最簡單（Windows）：雙擊或執行 **`setup.bat`**（[Phase 22] 新增）——用 uv 建 Python 3.12 環境到 `webapp\.venv`、裝 `requirements.txt` 與 torch
-（有 NVIDIA 顯示卡裝 CUDA 版，否則 CPU 版）、從 Hugging Face 下載 E4 的模型與知識層資料；`setup.bat e5 e6` 另外下載 E5 / E6，`setup.bat cpu` 不裝 CUDA 版 torch。
+（有 NVIDIA 顯示卡裝 CUDA 版，否則 CPU 版）、從 Hugging Face 下載 E4 的模型與知識層資料；`setup.bat kv33` 另外裝新的配對系統（連底模約 12 GB；首頁的 key → value 清單與確認配對頁用），
+`setup.bat e5` 另外下載 E5（9 GB，已包含 kv33），`setup.bat e6` 另外下載 E6，`setup.bat cpu` 不裝 CUDA 版 torch。選項可以一起用，例如 `setup.bat e5 e6`。
 完成後執行 `start.bat`（首頁就是上傳辨識）。手動安裝：
 
 ```bat
@@ -158,15 +174,16 @@ copy output\E4_constraint_solver\knowledge\registry.sqlite webapp\data\
 copy output\E4_constraint_solver\kie_ranker.pkl webapp\data\
 xcopy /E /I output\E4_constraint_solver\webapp_data webapp\data
 
-rem 可選：E5（決策模型，需要 GPU 約 9 GB）、E6（OCRia-1，需要 GPU 約 10.5 GB）
+rem 可選：E5（決策模型，需要 GPU 約 9 GB；8 GB 的顯示卡會改用 4 位元）、E6（OCRia-1，需要 GPU 約 10.5 GB）
 hf download WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b --local-dir output/E5_decider_h2o_lightning_4b
+python -m pip install --no-deps bitsandbytes==0.51.0 peft==0.22.0
 hf download WadePTCZ/AxiomOCR-E6-dual-reader-ocria1 --local-dir output/E6_dual_reader_ocria1
 ```
 
 `webapp/model_paths.py` 會先找 `output/E*/<模型名稱>/`，找不到才用 PaddleX / Hugging Face 的預設快取。
 財政部營業登記資料每天更新：`python webapp/update_registry.py` 會下載最新的 BGMOPEN1 並重建 `registry.sqlite` 與 `streets.json`。
 
-沒有 NVIDIA GPU 的電腦（例如 16 GB 的部署電腦）：PaddleOCR 用 OpenVINO CPU（需要 `onnx/` 裡的 ONNX 模型，轉換方法見 `phase18_results/convert_onnx.md`），
+沒有 NVIDIA GPU 的電腦（例如 16 GB 的部署電腦），或顯示卡太舊（GTX 10 系列）：PaddleOCR 用 OpenVINO CPU（ONNX 模型在 E4 模型庫的 `onnx/`，會一起下載；轉換方法見 `phase18_results/convert_onnx.md`），
 或直接用部署包（`deploy/make_bundle.py` 產生的 `output/`：附可攜的 Python，雙擊 `start.bat`）。詳見 [`deploy/部署說明.md`](deploy/部署說明.md)。
 
 ## 使用
@@ -210,7 +227,7 @@ for img in load_document("invoice.jpg"):
 - 確認完的頁：`python -I phase33_results/confirm34.py --out <檔>.jsonl` 轉成訓練資料，並算出系統原本的輸出和確認結果差多少。要留著當測試的單據，請把那一頁的「可以拿來訓練」取消勾選：拿去訓練之後就不能再當公平的測試。
 - 單據影像與結果只存在 `webapp/review_data/`（不進版控），頁面也只有伺服器那台電腦能開。
 
-需要 E4 模型庫的 `kv_phase33/`（884 MB）：`hf download WadePTCZ/AxiomOCR-E4-constraint-solver --include "kv_phase33/*" --local-dir output/E4_constraint_solver`，再照裡面 `MODEL_CARD.md` 的步驟 1、2 下載底模（約 11 GB）與詞頻表。放在別的資料夾就用 `KV33_DIR` 指過去。只限非商業使用。
+需要 E4 模型庫的 `kv_phase33/`（884 MB）與底模：`setup.bat kv33` 會一次裝好。手動：`hf download WadePTCZ/AxiomOCR-E4-constraint-solver --include "kv_phase33/*" --local-dir output/E4_constraint_solver`，再照裡面 `MODEL_CARD.md` 的步驟 1、2 下載底模（約 11 GB）與詞頻表。放在別的資料夾就用 `KV33_DIR` 指過去。只限非商業使用。
 
 ### 開關（環境變數）
 
@@ -224,6 +241,7 @@ for img in load_document("invoice.jpg"):
 | `E5_MODE` | `kfirst` | 決策模型排在知識層之後 |
 | `KV33` | `1` | 首頁的 key → value 清單用 Phase 33 的配對系統；`0` = 用連結器 NEW（快，但錯的比較多） |
 | `KV33_DEV` | `cuda` | 配對從哪一種裝置開始試：`cuda` → `xpu`（Intel 內建顯示晶片）→ `cpu`；不能用或顯示記憶體不夠就換下一個，結果相同 |
+| `KV33_JUDGE` | `1` | E5 的 key → value 清單由決策模型確認沒把握的配對；`0` = 和 E4 相同 |
 | `KV33_DIR`、`KV33_PY` | 自動 | 配對系統的權重資料夾、Python（要有 torch、OpenVINO、scikit-learn） |
 | `REVIEW_LAN` | `0` | `1` = 區網裡的人也能開確認頁（單據是私人的，預設只有本機） |
 | `LOW_MEM` | 自動（≤ 20 GB RAM） | 模型輪流使用：E1–E4 → 放掉 → E5 → 放掉 → E6 |
