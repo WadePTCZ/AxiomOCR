@@ -8,9 +8,11 @@ python -I verify34.py cv --data <快取.pkl> [--seeds 3]                       �
 python -I verify34.py fit --data <快取.pkl> --out <模型.pkl>                  用全部開發資料練最後的驗證器
 python -I verify34.py apply --model <模型.pkl> --work <工作夾> --ds tw|intl --pc <nb34 的切分機率.pt> --src 名稱=<raw.pt> … --out <配對.json>
     工作夾 = sys34.sh 的輸出（pages.jsonl、pages_f.jsonl、ctc/）；來源的名稱與順序要和練的時候相同。輸出：{頁 id: [{key, value, kb, vb, page, p, q}]}（q = 正確的機率，只留 q ≥ 0.3）
-    --more <檔.json>：另外輸出沒選上的候選（q ≥ 0.15，太低或和選上的衝突），給確認頁列成「可能漏掉的」。第三輪量過：每頁多 5.4 列、補得回漏掉的 12%"""
+    --more <檔.json>：另外輸出沒選上的候選（q ≥ 0.15，太低或和選上的衝突），給確認頁列成「可能漏掉的」。第三輪量過：每頁多 5.4 列、補得回漏掉的 12%
+    <模型.pkl> 裡有 "out" = "TI"（Phase 40 練的）→ 候選多了「多接一段、少接一段」的變體；輸出端不用 cells，改成有框線的表格（tab40）與項次欄（index40）直接用程式的配對"""
 import argparse
 import json
+import os
 import pickle
 import re
 import sys
@@ -32,6 +34,7 @@ from post33 import decode, labels, wide, xs_of            # noqa: E402
 from rely33 import feats, lg                              # noqa: E402
 
 SETS = (("V1", "tw", "D:/p33/r2/v1tw", "pages_f3f.jsonl"), ("V1", "intl", "D:/p33/r2/v1intl", "pages_f3g.jsonl"), ("V2", "tw", "D:/p33/V2/tw", "pages_f.jsonl"), ("V2", "intl", "D:/p33/V2/intl", "pages_f.jsonl"))
+CELLS = os.environ.get("CELLS", "SKM")                    # grid34.cells 開哪幾部分；空字串 = 不用（Phase 40 的實驗）
 FORM = re.compile(r"縣市|鄉鎮|市區|路街|段巷|巷弄|弄號|號樓|樓室|[億仟千佰百拾十萬元]{4,}|年月日|註記|用途區分")      # 空白表格先印好的字
 
 
@@ -96,9 +99,9 @@ def rivals(k, v, same, riv, C, L):
     return [script(k), any(tr(k, x) for x in kj), any(tr(x, k) for x in kj), any(rest(k, x) is not None for x in kj), any(rest(x, k) is not None for x in kj), any(x != k and x in L for x in kj), any(dt(v, x) for x in vj), any(dt(x, v) for x in vj)]
 
 
-def stage(P, r, L):
+def stage(P, r, L, c=None):
     """輸出端：同一個值被拆開的接起來、有框線的格子、買賣方區塊、品項表的續行、整理（party34.py、grid34.py、block34.py、box34.py）→ 最後的配對"""
-    g = r["grid"]; O = joincells(repair(cells(join(P), r, L, g), r["lines"], L, g=g), r["lines"]); return [{**p, "key": k, "value": v} for p in O for k, v in [tidy(p["key"], p["value"])] if v]
+    g = r["grid"]; O = joincells(repair(cells(join(P), r, L, g, CELLS if c is None else c), r["lines"], L, g=g), r["lines"]); return [{**p, "key": k, "value": v} for p in O for k, v in [tidy(p["key"], p["value"])] if v]
 
 
 def truth(C, gt, r, L):
@@ -110,8 +113,32 @@ def truth(C, gt, r, L):
     return y
 
 
-def page(r, orig, probs, raws, L, tw, pc):
-    """raws = [(名稱, raw)]；→ (候選, 特徵)；順便把這一頁的框線放進 r["grid"]"""
+def variants(C, r, o, tau=0.05):
+    """每個候選的值、標籤各做四種變體：拿掉最後一段、拿掉第一段、後面接上最可能的下一段、前面接上最可能的上一段（o = 平均後的機率；接行機率 ≥ tau）。文字、框照段落重組，p = 原本的 p × 接行的機率"""
+    L, segs, N = r["lines"], o["segs"], len(o["segs"]); pv = np.asarray(o["prev"], np.float32); R, have = [], {(nk(c["key"]), nv(c["value"])) for c in C}
+    seg = lambda S: sorted({i for l, a, b in S for i, (m, p, q) in enumerate(segs) if m == l and min(b, q) - max(a, p) > 0.5 * (q - p)})      # noqa: E731
+    txt = lambda G: " ".join(L[segs[i][0]]["text"][segs[i][1]:segs[i][2]].strip() for i in G)                                                  # noqa: E731
+
+    def box(i):
+        l, a, b = segs[i]; x0, y0, x1, y1 = L[l]["box"]; n = max(1, len(L[l]["text"])); return [x0 + (x1 - x0) * a / n, y0, x0 + (x1 - x0) * b / n, y1]
+    for c in C:
+        K, B = seg(spans(c["kb"], L)), seg(spans(c["vb"], L))
+        if not K or not B or nk(txt(K)) != nk(c["key"]) or nv(txt(B)) != nv(c["value"]): continue           # 規則改過文字的候選不做變體
+        for G, isv in ((B, True), (K, False)):
+            W = []; used = set(K) | set(B)
+            if len(G) >= 2: W += [(G[:-1], 1 - float(pv[G[-1], G].max())), (G[1:], 1 - float(pv[G[1], G].max()))]
+            q = pv[:, G[-1]].copy(); q[list(used)] = 0; j = int(q.argmax()); p = pv[G[0], :N].copy(); p[list(used)] = 0; i = int(p.argmax())
+            if q[j] >= tau: W.append((G + [j], float(q[j])))
+            if p[i] >= tau: W.append(([i] + G, float(p[i])))
+            for S, w in W:
+                k, v = (c["key"], txt(S)) if isv else (txt(S), c["value"]); t = (nk(k), nv(v))
+                if not t[0] or not t[1] or t in have: continue
+                have.add(t); b = [box(x) for x in S]; R.append({"key": k, "value": v, "kb": c["kb"] if isv else b, "vb": b if isv else c["vb"], "page": c["page"], "p": round(c["p"] * w, 4)})
+    return R
+
+
+def page(r, orig, probs, raws, L, tw, pc, var=False):
+    """raws = [(名稱, raw)]；→ (候選, 特徵)；順便把這一頁的框線放進 r["grid"]。var：變體也當候選，算成另一個來源"""
     g = r["grid"] = Grid(r)
     G = list(dict.fromkeys(n.split("#")[0] for n, _ in raws)); C, m = {}, [sum(x.split("#")[0] == g for x, _ in raws) for g in G]           # 名稱#k = 同一個來源的第 k 個視角 → 平均成一欄
     for n, o in raws:
@@ -120,6 +147,10 @@ def page(r, orig, probs, raws, L, tw, pc):
             c = C.setdefault((nk(p["key"]), nv(p["value"])), {**p, "src": [0.0] * len(G)}); w[id(c)] = (c, max(w.get(id(c), (c, 0.0))[1], p["p"]))
         for c, x in w.values():
             c["src"][s] += x / m[s]
+    if var:
+        X = variants([c for c in C.values() if not g.cross(c)], r, raws[0][1]); G.append("var"); [c["src"].append(0.0) for c in C.values()]
+        for p in X:
+            C.setdefault((nk(p["key"]), nv(p["value"])), {**p, "src": [0.0] * len(G)})["src"][-1] = p["p"]
     C = [c for c in C.values() if not g.cross(c)]
     if not C:
         return [], np.zeros((0, 1))
@@ -134,6 +165,17 @@ def page(r, orig, probs, raws, L, tw, pc):
                   len(FORM.findall(v)), len(k) == 1, sum(map(str.isdigit, k)) / max(1, len(k)), sum(map(str.isdigit, v)) / max(1, len(v)), not re.match(r"[\w(（$€£¥#\-+*]", v), not re.match(r"\w", k),
                   *inner(c, r, raws[0][1], pc), *rivals(k, v, same, riv, C, L), *g.rel(c["kb"], c["vb"])])
     g.M = None; return C, np.array(X, float)
+
+
+def rules(P, r, o, probs):
+    """Phase 40 的輸出規則：T 有框線的表格（影像 → 格子；o = 平均後的機率，角色機率擋掉表單；讀字把握太低的表格不用）、I 項次欄 → 都用程式的配對，可靠度 0.9（開發資料上 94.7%、100% 對）"""
+    import cv2
+    import index40
+    import tab40 as T
+    from rely33 import unsure
+    L, im = r["lines"], cv2.imdecode(np.fromfile(r["image"], np.uint8), 1); s = r["W"] / im.shape[1]; conf = [1 - unsure(p) if len(p) else 0.5 for _, p in probs]
+    t = T.sure(T.tables(L, [[v * s for v in c[:4]] for c in T.cells_of(im)], T.roles(o)), conf + [0.5] * len(L)); N = T.put(P, L, t) if t else P
+    P = index40.index([{**p, "key": k, "value": v} for p in N for k, v in [tidy(p["key"], p["value"])] if v], L); return [{**p, "p": 0.9, "q": 0.9} if p.get("add") in ("T", "I") else p for p in P]
 
 
 def pick(C, q, t=0.3):
@@ -195,14 +237,14 @@ def fit(a):
 
 def apply(a):
     import torch
-    P = pickle.loads(Path(a.model).read_bytes()); src = [s.split("=", 1) for s in a.src]; assert [n for n, _ in src] == P["src"], P["src"]
+    P = pickle.loads(Path(a.model).read_bytes()); src = [s.split("=", 1) for s in a.src]; assert [n for n, _ in src] == P["src"], P["src"]; new = P.get("out") == "TI"
     L, w, out, more = labels(), Path(a.work), {}, {}; R = [(n, torch.load(f, weights_only=False)) for n, f in src]; PC = defaultdict(dict) if a.pc == "none" else torch.load(a.pc, weights_only=False); O = {(r := json.loads(l))["id"]: r for l in open(w / "pages.jsonl", encoding="utf-8")}
     for l in open(w / "pages_f.jsonl", encoding="utf-8"):
         r = json.loads(l); k = f"{r['ds']}|{r['id']}"
         if not r["lines"]:                                  # 空白頁：編碼器沒有輸出
             out[r["id"]], more[r["id"]] = [], []; continue
-        C, X = page(r, O[r["id"]], load_probs(w / "ctc", r["id"]), [(n, x[k]) for n, x in R], L, a.ds == "tw", PC[k]); q = prob(P["M"], X)
-        E = [{**{x: c[x] for x in ("kb", "vb", "page", "p", "key", "value")}, "q": round(float(y), 4)} for c, y in zip(C, q)]; S = pick(C, q); out[r["id"]] = stage([E[i] for i in S], r, L)
+        pb = load_probs(w / "ctc", r["id"]); C, X = page(r, O[r["id"]], pb, [(n, x[k]) for n, x in R], L, a.ds == "tw", PC[k], new); q = prob(P["M"], X)
+        E = [{**{x: c[x] for x in ("kb", "vb", "page", "p", "key", "value")}, "q": round(float(y), 4)} for c, y in zip(C, q)]; S = pick(C, q); out[r["id"]] = rules(stage([E[i] for i in S], r, L, ""), r, R[0][1][k], pb) if new else stage([E[i] for i in S], r, L)
         if a.more:
             same = {(nk(p["key"]), nv(p["value"])) for p in out[r["id"]]}; rest = [i for i in range(len(C)) if i not in S and (nk(C[i]["key"]), nv(C[i]["value"])) not in same]; more[r["id"]] = [E[rest[j]] for j in pick([C[i] for i in rest], q[rest], 0.15)]
     if a.more:

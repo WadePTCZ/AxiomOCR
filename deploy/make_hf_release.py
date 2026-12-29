@@ -156,12 +156,13 @@ def card(r: dict, n_bytes: int, files: list, orig: str) -> str:
                   "**授權：只限非商業使用。** 訓練資料含 XFUND（CC BY-NC-SA 4.0），以及只限研究 / 非商業用途的 FUNSD、SROIE、增值税发票 → "
                   "`M1.safetensors` 與 `M2.safetensors` 依 CC BY-NC-SA 4.0 散布（姓名標示、非商業、相同方式分享）；"
                   "底層模型 LiLT / InfoXLM（MIT）、GeoLayoutLM（Apache-2.0）、bert-base-uncased（Apache-2.0）的授權照舊。\n")
-    if r["id"] == "E4" and (OUT / r["folder"] / "kv_phase33").is_dir():         # [Phase 34] Phase 33 第三輪的主系統
+    if r["id"] == "E4" and (OUT / r["folder"] / "kv_phase33").is_dir():         # [Phase 34] Phase 33 的配對系統（2026-12-29 起是第四輪驗收的版本）
         neural += ("\n### `kv_phase33/`（Phase 33 的標籤 → 值配對；網頁的「確認配對」頁與首頁的 key → value 清單用的；要另外下載底模，沒有它時首頁用 `kv_neural_NEW/`）\n\n"
                    "微調過的 PP-OCRv6 辨識模型 ＋ 兩個遮字訓練的雙向編碼器（mmBERT-base、EuroBERT-2.1B 的 LoRA）＋ 驗證器；執行時不用 VLM、不用語言模型，每一組都有可靠度 q。\n\n"
-                   "- **目標（召回與精確都 ≥ 90%）沒有達到**：最後一輪驗收（69 份沒看過的掃描件、1,835 組，凍結後只計分一次）F1 69.1 [63.0, 74.4]，召回 63.2%、精確 76.2%；"
-                   "同一批單據上，首頁原本的 E4 ＋ `kv_neural_NEW/` 是 35.3。答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。\n"
-                   "- 有把握的部分可以先用：q ≥ 0.8 的輸出精確 91.5%、拿得到 43.3% 的答案。\n"
+                   "- **2026-12-29 更新**：換了兩個檔（約 227 MB），要搭配 GitHub 2026-12-29 之後的程式；舊程式請用 `--revision 56f884e`。\n"
+                   "- **目標（召回與精確都 ≥ 90%）沒有達到**：第四輪驗收（35 份沒看過的國外單據、615 組，凍結後只計分一次）F1 69.5 [61.5, 75.9]，召回 61.8%、精確 79.3%；"
+                   "同一批單據上，更新前的版本是 65.5。答案由 AI 助理（Claude）看圖抄寫，沒有人工複核。\n"
+                   "- 有把握的部分可以先用：q ≥ 0.8 的輸出精確 90.8%、拿得到 45.2% 的答案。\n"
                    "- 內容、執行步驟、訓練資料與限制：[`kv_phase33/MODEL_CARD.md`](" + blob + "/kv_phase33/MODEL_CARD.md)。\n"
                    "- **授權：只限非商業使用（CC BY-NC-SA 4.0）**；底模 mmBERT-base（MIT）、EuroBERT-2.1B（Apache-2.0）請從原廠下載。\n")
     dep = ""

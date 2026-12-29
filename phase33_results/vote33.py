@@ -6,12 +6,14 @@
 S 最高而且 > τ 才改。為什麼：假設各讀者的錯誤互相獨立，機率相乘（對數相加）就是最佳的合併；w_m 是信任度，cap 讓單一讀者（例如裁切壞掉）不能獨自決定。w、cap、γ、z8、τ 只用開發資料選。"""
 import difflib
 import json
+import os
 import re
 from pathlib import Path
 
 import numpy as np
 
-W = dict(K=0.5, O=1.0, B=0.0, V5=0.0, cap=10.0, gam=8.0, z8=4.0, tau=0.5)
+W = dict(K=0.5, O=1.0, B=0.0, V5=0.0, cap=10.0, gam=8.0, z8=4.0, tau=0.5); VF = Path(os.environ.get("P33", "D:/p33")) / "tw/vote.json"
+if VF.exists(): W.update(json.loads(VF.read_text()))      # 信任度跟著讀字模型選：模型資料夾有寫就用它的（Phase 41）
 
 
 def nz(t):

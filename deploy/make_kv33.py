@@ -1,6 +1,7 @@
 """[Phase 34] 把 Phase 33 第三輪的主系統打包成 output/E4_constraint_solver/kv_phase33/（和 kv_neural_NEW/ 一樣，跟著 E4 模型庫發佈）。
 python -I deploy/make_kv33.py <來源資料夾>        （2026-12-27 用 D:/p33 做過一次；來源的 .pt 已經清掉，張量和這裡的 .safetensors 逐位元相同）
 資料夾的排法 = phase33_results 的程式用的環境變數 P33：runs/（兩個編碼器）、nb/（驗證器）、recft/final/（讀字模型）、tw/（欄位名稱表與字典）、models/（底模，要自己下載）。
+2026-12-29（Phase 42）起資料夾裡是第四輪驗收的版本：runs/B21/model.safetensors（用同樣的資料再練 24,000 份）與 nb/ver_final.pkl 直接換上，其他檔案不變；這支程式只記錄原本的打包方式。
 權重只換容器（.pt → .safetensors），每個張量逐位元相同；cfg.json 的底模改成相對路徑；cjk_words.json = lexfix33.lexicon() 的結果（原本要讀不公開的訓練答案）。"""
 import hashlib
 import json

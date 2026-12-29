@@ -23,6 +23,7 @@ import numpy as np                                        # noqa: E402
 from rapidfuzz.distance import Levenshtein                 # noqa: E402
 
 CJKF = Path(os.environ.get("P33", "D:/p33")) / "tw/cjk_words.json"                  # lexicon() 的結果；有這個檔就不需要訓練資料
+SEPF = Path(os.environ.get("P33", "D:/p33")) / "tw/seps.json"; SEPT = tuple(json.loads(SEPF.read_text())) if SEPF.exists() else (-6.0, -1.5, math.inf)      # seps 的門檻 [習慣用逗號的語言, 其他, 自己的證據強過多少就不跟著整份改]：跟著讀字模型校準，模型資料夾有寫就用它的（Phase 41）
 GT = {"b1": "phase21_results/commons_test/gt.json", "b2": "phase22_results/commons_test2/gt.json", "b3": "phase23_results/unseen/commons3/gt.json"}
 TOPK = 24
 
@@ -346,23 +347,23 @@ def seps(ls, C):
     import lang33 as la
     D = re.compile(r"(?<![\d.,:/\-])((?:\d{1,3}(?:[.,' ]\d{3})+|\d+))([.,])(\d{2})(?!\d|[:/]|[.,\-]\d)"); W = re.compile(r"(?<![\d.,:/\-])(\d{1,4})(:)(\d{2})(?![\d:/]|[.,\-]\d)")
     clock = lambda m: int(re.sub(r"\D", "", m[1])) < 24 and int(m[3]) < 60 and (re.search(r"\d{1,4}[/.\-]\d{1,2}[/.\-]\d{2,4}\D{1,3}$", m.string[:m.start()]) or re.match(r"\s*(?:[ap]\.?m\b|uhr|u\b|hrs?\b|h\b|godz|hod)", m.string[m.end():], re.I) or re.search(r"\b(?:at|alle|ore|um|uhr|kl\.?|klo|às|às|til|bis|godz\.?|om)\s*$", m.string[:m.start()], re.I))      # noqa: E731（05/10/2022 18.05、10.35 Uhr、closes at 6.35 = 時間）
-    hit = [(i, m) for i, l in enumerate(ls) for m in D.finditer(l["text"]) if not clock(m)]; E = []
+    hit = [(i, m) for i, l in enumerate(ls) for m in D.finditer(l["text"]) if not clock(m)]; E, own = [], {}
     for i, m in hit:
         names, M = C[i]
         if len(M) and not ls[i].get("src"):
             ix = {c: k + 1 for k, c in enumerate(names)}; P = np.concatenate([np.asarray(M, np.float64), np.full((len(M), 1), 1e-7)], 1); t = ls[i]["text"]
             a, b = (logp(P, [ix.get(c, P.shape[1] - 1) for c in "".join((t[:m.start(2)] + z + t[m.end(2):]).split())]) for z in ",.")
-            E.append(a - b)
+            E.append(a - b); own[i, m[0]] = a - b
     T = [l["text"] for l in ls]; tri = {m[0] for t in T for m in re.finditer(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,]|\.\d)", t)}
     if len(E) >= 2:
-        z = "," if sum(E) / len(E) > (-6.0 if la.comma(la.languages([l["text"] for l in ls])) else -1.5) else "."; right = [ls[i]["box"][2] for i, m in hit if m.end() == len(ls[i]["text"].rstrip())]
+        z = "," if sum(E) / len(E) > SEPT[not la.comma(la.languages([l["text"] for l in ls]))] else "."; keep = {k for k, e in own.items() if e * (1 if z == "." else -1) > SEPT[2]}; keep = keep if len(keep) >= (SEPT[3:] or (1,))[0] else set(); right = [ls[i]["box"][2] for i, m in hit if m.end() == len(ls[i]["text"].rstrip())]
         for i, l in enumerate(ls):
             h = l["box"][3] - l["box"][1]
 
             def fw(m, x=l["box"][2], h=h, e=len(l["text"].rstrip()), i=i):
                 ok = int(m[1]) > 23 or int(m[3]) > 59 or m.end() == e and sum(abs(x - r) < 0.6 * h for r in right) >= 2 and len(C[i][1]) and (f := ratio(m.string, *C[i])) and f(m.string[:m.start(2)] + z + m.string[m.end(2):]) >= -6
                 return m[1] + z + m[3] if ok and len(hit) >= 4 and re.fullmatch(r"\s*(?:[A-Z]{1,3}\s+)?\d{1,4}:\d{2}\s*(?:[A-Z]{1,3}|€)?\s*", l["text"]) else m[0]
-            T[i] = D.sub(lambda m: m[1] + z + m[3] if m[2] != z and z not in m[1] and not clock(m) else m[0], W.sub(fw, T[i]))
+            T[i] = D.sub(lambda m: m[1] + z + m[3] if m[2] != z and z not in m[1] and not clock(m) and (i, m[0]) not in keep else m[0], W.sub(fw, T[i]))
             T[i] = re.sub(r"(?<![\d.,])0[.,](\d{3})(?![\d.,])", lambda m: f"0{z}{m[1]}", T[i])
     T = [re.sub(r"(?<![\d.,])\d{1,3}\.\d{3}(?![\d.,])", lambda m: m[0].replace(".", ",") if m[0].replace(".", ",") in tri else m[0], t) for t in T]
     return [l if l["text"] == t else dict(l, text=t) for l, t in zip(ls, T)]
