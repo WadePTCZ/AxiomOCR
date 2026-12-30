@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: 空間與記憶體
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
@@ -29,3 +29,15 @@ jobs:
       - name: 紀錄
         if: always()
         run: tail -n 40 webapp/server.err.log webapp/server.log || true
+  gtx10:
+    # GTX 10 系列（例如 1070 Ti）的安裝路線：這台機器沒有顯示卡，用假的 nvidia-smi 回答架構 6.1，只檢查套件裝得起來、torch 帶有這一代的核心
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: 安裝 e5（不下載模型）
+        run: |
+          mkdir -p ~/fake; printf '#!/bin/sh\necho 6.1\n' > ~/fake/nvidia-smi; chmod +x ~/fake/nvidia-smi
+          PATH=$HOME/fake:$PATH bash setup.sh e5 nomodels
+          webapp/.venv/bin/python -c "import torch, bitsandbytes, peft; a = torch._C._cuda_getArchFlags(); print(torch.__version__, torch.version.cuda, bitsandbytes.__version__, peft.__version__, a); assert torch.version.cuda.startswith('12.6') and 'sm_61' in a"
+          du -sh webapp/.venv

@@ -24,7 +24,6 @@ echo "uv：$UV（$("$UV" --version)）"
 [ -x "$PY" ] || "$UV" venv "$VENV" --python 3.12
 
 step "2/4 套件（第一次約 2–6 GB 下載）"
-"$UV" pip install --python "$PY" -r requirements.txt
 cu=cpu
 if [ $CPU = 0 ] && cap=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2> /dev/null | head -1) && [ -n "$cap" ]; then
     cu=cu130
@@ -33,7 +32,8 @@ if [ $CPU = 0 ] && cap=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheade
     fi
 fi
 if [ $cu = cpu ]; then echo "沒有 NVIDIA 顯示卡（或指定 cpu）→ torch CPU 版（E5 很慢、E6 不能用）"; else echo "有 NVIDIA 顯示卡 → torch $cu 版"; fi
-"$UV" pip install --python "$PY" "torch==2.14.1+$cu" "torchvision==0.29.1+$cu" --index-url "https://download.pytorch.org/whl/$cu"
+"$UV" pip install --python "$PY" "torch==2.14.1+$cu" "torchvision==0.29.1+$cu" --index-url "https://download.pytorch.org/whl/$cu"      # 先裝 torch：不然 accelerate、timm 會先從 PyPI 拉最新的 torch 和約 3 GB 的 CUDA 套件
+"$UV" pip install --python "$PY" -r requirements.txt
 if [ $E5 = 1 ] && [ $cu != cpu ]; then "$UV" pip install --python "$PY" --no-deps bitsandbytes==0.51.0 peft==0.22.0; fi      # E5 確認配對：4 位元 ＋ LoRA
 
 if [ $MODELS = 1 ]; then
