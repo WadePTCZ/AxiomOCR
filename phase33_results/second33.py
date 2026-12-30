@@ -7,6 +7,7 @@ python -I second33.py probs --data <pages.jsonl> --out <dir> --model PP-OCRv5_se
 python -I second33.py tune --sets <工作夾>=ctc:ctc_v5[:ctc_en],… --grid 1:1:6,1:2:6                                       掃 λ、τ、C，看讀字率"""
 import argparse
 import json
+import os
 import sys
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -18,7 +19,7 @@ _a, sys.argv = sys.argv, sys.argv[:1]
 import numpy as np                                        # noqa: E402
 from lexfix33 import cjk, compact, load_probs, logp        # noqa: E402
 from metric33 import nv                                    # noqa: E402
-ONNX = "D:/p33/onnx2"
+ONNX = os.environ.get("ONNX2", "D:/p33/onnx2")
 TAU, CLIP = 1.0, 6.0                                       # 只在訓練頁上選（tune）
 
 

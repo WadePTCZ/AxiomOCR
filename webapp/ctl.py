@@ -26,6 +26,7 @@ def arg(name, default=None):
 
 
 PORT = int(arg("--port", os.environ.get("PORT", "8000")))
+WIN = os.name == "nt"                                    # [Phase 44] Ubuntu 用 start.sh / stop.sh，提示的指令不同
 BASE = f"http://127.0.0.1:{PORT}"
 
 
@@ -50,9 +51,9 @@ def show(h):
     if h.get("lan"):
         urls = h.get("lan_urls") or []
         print("  同一個區網的其他電腦：" + ("、".join(urls) if urls else "（找不到區網 IP）"))
-        print("    連不上時：以系統管理員身分執行 allow_lan.bat（開放防火牆的 TCP 埠），並把網路設成「私人網路」")
+        print("    連不上時：以系統管理員身分執行 allow_lan.bat（開放防火牆的 TCP 埠），並把網路設成「私人網路」" if WIN else f"    連不上時開放防火牆：sudo ufw allow {PORT}/tcp")
     else:
-        print("  只有這台電腦能連（start.bat local）；要給區網的人用：start.bat 不加 local")
+        print("  只有這台電腦能連（start.bat local）；要給區網的人用：start.bat 不加 local" if WIN else "  只有這台電腦能連；要給區網的人用：./stop.sh 之後 HOST=0.0.0.0 ./start.sh")
 
 
 def cmd_wait():
@@ -68,14 +69,14 @@ def cmd_wait():
     print()
     if not h:
         log = HERE / "server.err.log"
-        print("伺服器沒有回應。錯誤紀錄（webapp\\server.err.log）的最後幾行：")
+        print(f"伺服器沒有回應。錯誤紀錄（{log}）的最後幾行：")
         if log.exists():
             for ln in log.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]:
                 print("  " + ln)
         return 1
     print(f"伺服器已啟動（{time.time() - t0:.0f} 秒）：")
     show(h)
-    print("  要關閉請執行 stop.bat。紀錄：webapp\\server.log、webapp\\server.err.log")
+    print(f"  要關閉請執行 {'stop.bat' if WIN else './stop.sh'}。紀錄：{HERE / 'server.log'}、{HERE / 'server.err.log'}")
     print("  這個視窗可以關閉：伺服器會繼續在背景執行。")
     if "--browser" in sys.argv:
         webbrowser.open(f"http://127.0.0.1:{PORT}/")

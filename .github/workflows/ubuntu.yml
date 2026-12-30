@@ -1,0 +1,31 @@
+# [Phase 44] 在乾淨的 Ubuntu 上照 README 安裝一次、開網頁、跑一張合成範例，和 Windows 開發機的配對比（只有 CPU；GitHub 的機器沒有顯示卡）。
+# 手動執行：Actions → ubuntu → Run workflow
+name: ubuntu
+on:
+  workflow_dispatch:
+  push:
+    branches: [ubuntu-test]
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: 空間與記憶體
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / /mnt || true; free -g; nproc; ldconfig -p | grep -E 'libGL\.so\.1|libgthread-2|libgomp' || true
+      - name: 安裝（第一次會列出缺少的系統套件）
+        run: |
+          bash setup.sh cpu kv33 || { sudo apt-get update -qq; sudo apt-get install -y -qq libgl1 libglib2.0-0 libgomp1; bash setup.sh cpu kv33; }
+          df -h /; du -sh output webapp/.venv
+      - name: 啟動、辨識一頁、比對、關閉
+        run: |
+          ./start.sh
+          webapp/.venv/bin/python -X utf8 deploy/smoke_test.py
+          ./stop.sh
+      - name: 紀錄
+        if: always()
+        run: tail -n 40 webapp/server.err.log webapp/server.log || true

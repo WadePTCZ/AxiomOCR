@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 ROOT, S = HERE.parent, HERE.parent / "phase33_results"
 READ = {"KV_NEURAL": "0", "OCR_DEVICE": "cpu", "OV_THREADS": "4", "OCR_DET_BOX_THRESH": "0.25", "OCR_DET_THRESH": "0.15", "SHRINK_T": "40", "SHRINK_H": "32"}      # 和 sys34.sh 的 DET 相同
 NEED = ("nb/ver_final.pkl", "recft/final/PP-OCRv6_medium_rec.onnx", "tw/labels33.json", "tw/lang33.pkl", "models/mmBERT-base/pytorch_model.bin", "models/EuroBERT-2.1B/model.safetensors", "models/EuroBERT-2.1B/config.json", "models/openocrv2/rec_ctc/model.safetensors", "models/openocrv2/rec_ctc/config.json", "models/openocrv2/modeling_openocrv2_rec_ctc.py")
+LATE = ("nb/pick44.pkl", "tw/lm44.pkl", "recft/second/inference.onnx", "recft/second/inference.yml", "recft/o2/model.safetensors")      # 挑讀法的權重；沒有 → 不做這一步，其他照舊
 OURS = re.compile(r"(OCR|KV|VLM|DECIDER|OV|FLAGS|PADDLE|UPSCALE|SHRINK|ITEMS|KIE|LILT|SELLER|TRANSIT|TRANSPORT|ADDR|TEMPLATE|MODELS|E\d)_(?!ASCII_DIR)|(CHECKBOX|LINE_FORM|DOC_SPLIT|KEY_FUZZY|KNOWN_PARTIES|LOW_MEM|LAZY_LOAD|UPSCALE|HEADS|WRAP|OPTS|HF_HUB_OFFLINE)$")      # 網頁自己的設定：不帶進流程，結果才會和驗收時相同
 _PY, _ONE = {}, threading.Lock()
 GPU = "import importlib.util as u, sys, torch; (torch.ones(2, device='cuda') * 2).sum().item(); "      # 真的算一次才算數：這個 torch 沒有編進去的顯示卡（例如 cu130 版遇到 GTX 10 系列），is_available() 也是 True
@@ -55,7 +56,7 @@ def missing():
     if not (S / "pair34.py").exists():
         return "找不到 phase33_results/ 的程式（部署包沒有放）：請在完整的程式碼資料夾裡開網頁"
     if home() is None:
-        return "還沒有下載 Phase 33 的模型，或檔案不完整（執行 setup.bat kv33；步驟見 README「確認配對」一節）"
+        return "還沒有下載 Phase 33 的模型，或檔案不完整（執行 setup.bat kv33，Ubuntu 是 bash setup.sh kv33；步驟見 README「確認配對」一節）"
     if python() is None:
         return "找不到裝了 torch、OpenVINO、scikit-learn 的 Python（環境變數 KV33_PY 可以指定）"
 
@@ -170,6 +171,14 @@ def _run(items, work, prog, n, jd):
             sh("judge", "verify34.py", "judged", "--model", jd[2] / "ver_e5.pkl", "--work", w, "--judge", w / "judge", "--src", f"mix={w / 'raw_mix_MB_B21.pt'}", "--out", w / "pairs5.json"); P5 = load(w / "pairs5.json")
         except RuntimeError as x:
             prog(f"決策模型沒有跑成功，E5 的配對和 E4 相同（{str(x)[-200:]}）")
+    if all((H / x).exists() for x in LATE):               # [Phase 44] 先配對、後換字：輸出用到的行再用另外兩個讀字模型讀一次，挑讀法覺得別的讀法比較好才換字；哪個標籤配哪個值不會變
+        try:
+            prog("重讀輸出的文字"); sh("late", "late34.py", "need", "--work", w); N = ("--data", w / "pages_l.jsonl", "--threads", 6, "--out")
+            with ThreadPoolExecutor(2) as ex:
+                list(ex.map(lambda f: f(), (lambda: sh("late-a", "second33.py", "probs", *N, w / "ctc2", "--model", "second", ONNX2=(H / "recft").as_posix()), lambda: sh("late-o", "open33.py", *N, w / "ctc2_o", OPENOCR_REC=(H / "recft/o2").as_posix()))))
+            sh("late", "late34.py", "put", "--work", w); P5 = load(w / "pairs5.json") if P5 else P5
+        except RuntimeError as x:
+            prog(f"重讀沒有跑成功，用原本的字（{str(x)[-200:]}）")
     P, M, I = load(w / "pairs.json"), load(w / "more.json"), {x["id"]: x for x in load(L)}
     return {r["id"]: {"page": r, "it": I[r["doc"]], "pairs": P.get(r["id"], []), "more": M.get(r["id"], []), "pairs5": P5.get(r["id"])} for r in map(json.loads, open(F, encoding="utf-8"))}
 
