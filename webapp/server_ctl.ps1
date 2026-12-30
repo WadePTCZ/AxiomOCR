@@ -3,8 +3,8 @@
 # 伺服器在背景執行（沒有視窗），輸出寫到 webapp\server.log / server.err.log，PID 記在 webapp\server.pid
 # [Phase 14] 有 NVIDIA GPU 且有 GPU 環境（py312gpu）時：PaddleOCR 跑 GPU（每頁約 2–5 秒），
 #   OCRia-1（E6）在另一個程序 vlm_worker.py（torch 環境 py312；GPU 版 PaddleOCR 與 torch 的 cuDNN 不能在同一程序）。
-#   -Cpu：改用單一程序（PaddleOCR CPU，可用決策模型 E5）；-NoVLM：不預先載入 OCRia-1（勾選 E6 時才載入，約 3 分鐘）。
-# [Phase 17] GPU 模式也能用 E5：決策模型在另一個程序 decider_worker.py（torch 環境 py312，約 8.7 GB），預先載入；
+#   -Cpu：改用單一程序（PaddleOCR CPU，可用決策模型 E5）；-NoVLM：[Phase 44] 現在一律等勾選 E6 時才載入 OCRia-1（約 3 分鐘），這個選項沒有作用，只為了相容而保留。
+# [Phase 17] GPU 模式也能用 E5：決策模型在另一個程序 decider_worker.py（torch 環境 py312，約 8.7 GB），[Phase 44] 勾選 E5 時才載入；
 #   16 GB GPU 放不下決策模型 ＋ OCRia-1 → 勾 E6 的文件先跑完 E5、再換 OCRia-1。stop 會一併關掉兩個 worker。
 # [Phase 16] GPU 自動判斷：這裡只看「有沒有 NVIDIA 顯示卡」（WMI 或 nvidia-smi）來選環境；真正能不能用由網頁程式判斷
 #   （OCR_DEVICE=auto：Paddle 看得到 GPU 才用，否則自動改 CPU、E6 不提供）。環境資料夾：OCR_ENV_DIR（預設 %LOCALAPPDATA%\ocr-experiment）。
@@ -87,6 +87,7 @@ function Show-Status($h) {
         Write-Host "  裝置（自動判斷）：$dev"
     }
     Write-Host "  PaddleOCR：$($h.engine)"
+    Write-Host "  E4 配對：$($h.pair)"
     Write-Host "  決策模型（E5）：$($h.decider)"
     Write-Host "  OCRia-1（E6）：$($h.vlm)"
 }
@@ -112,8 +113,8 @@ function Start-Server {
         $py = $PyGpu                                   # GPU 版 PaddleOCR（沒有 torch）
         $env:VLM_MODE = 'worker'
         $env:VLM_PYTHON = $PyCpu                       # OCRia-1 / 決策模型 worker 用 torch 環境
-        $env:VLM_PRELOAD = $(if ($NoVLM) { '0' } else { '1' })
-        $env:DECIDER_PRELOAD = '1'                     # [Phase 17] E5 預設勾選 → 先載入決策模型（OCRia-1 等勾 E6 時再換上）
+        $env:VLM_PRELOAD = '0'                         # [Phase 44] E5、E6 預設不勾 → 兩個模型都等勾選時才載入；顯示卡留給 E4 的配對
+        $env:DECIDER_PRELOAD = '0'
         Write-Host "偵測到 NVIDIA 顯示卡 → GPU 環境（PaddleOCR GPU ＋ 決策模型 / OCRia-1 獨立程序，輪流使用 GPU；GPU 不能用時自動改 CPU）"
     } else {
         Remove-Item Env:VLM_MODE -ErrorAction SilentlyContinue

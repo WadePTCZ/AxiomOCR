@@ -151,8 +151,8 @@ def worker():
         elif not torch_available():
             if not decider_available():
                 STATE["decider"] = "未啟用（找不到 torch 環境；見部署說明的 setup）"
-            elif _cuda() and os.environ.get("DECIDER_PRELOAD", "1") == "1":
-                # [Phase 17] E5 預設勾選 → 先在背景載入決策模型 worker（OCRia-1 等第一份勾 E6 的文件再換上；GPU 放不下兩個）
+            elif _cuda() and os.environ.get("DECIDER_PRELOAD", "0") == "1":
+                # [Phase 17] 先在背景載入決策模型 worker（OCRia-1 等第一份勾 E6 的文件再換上；GPU 放不下兩個）。[Phase 44] E5、E6 預設不勾 → 兩個都改成用到時才載入
                 STATE["decider"] = "載入中（獨立程序）"
                 try:
                     PIPE.ensure_decider(lambda m: None); STATE["decider"] = "未載入（用到時才載入）"
@@ -160,15 +160,19 @@ def worker():
                     PIPE.decider = None; STATE["decider"] = f"錯誤：{e}"
             else:
                 STATE["decider"] = "未載入（用到時才載入）"
-            if _cuda() and PIPE.decider is None and os.environ.get("VLM_PRELOAD", "1") == "1":
+            if _cuda() and PIPE.decider is None and os.environ.get("VLM_PRELOAD", "0") == "1":
                 _preload_vlm()
         elif _cuda():
-            STATE["decider"] = "載入中"; PIPE.ensure_decider(lambda m: None); STATE["decider"] = f"就緒（{STATE['gpu']}）"
+            STATE["decider"] = "未載入（用到時才載入）"
+            if os.environ.get("DECIDER_PRELOAD", "0") == "1":
+                STATE["decider"] = "載入中"; PIPE.ensure_decider(lambda m: None); STATE["decider"] = f"就緒（{STATE['gpu']}）"
         else:
             STATE["decider"] = "未載入（沒有 GPU；勾選 E5 時才用 CPU 載入，每個選擇題約 3 分鐘）"
     except Exception as e:
         STATE["engine"] = STATE["engine"] if STATE["engine"] == "就緒" else f"錯誤：{e}"
         STATE["decider"] = f"錯誤：{e}"
+    if kv33.on() and not low_mem():                       # [Phase 44] 配對的常駐程式也先載入
+        threading.Thread(target=kv33.warm, args=(UPLOADS / "_kv33_warm",), daemon=True).start()
     while True:
         jid = Q.get()
         job = JOBS.get(jid)
@@ -216,10 +220,13 @@ def worker():
                     job["pages"].append(snap(res, pend))
             imgs = pimgs
             if pair:                                     # [Phase 35] 新系統配對：一批 8 頁一起跑（每頁約 1.5–3 分鐘），固定欄位已經先給網頁看了
-                PIPE.release_engine(); STATE["engine"] = "已放掉（把記憶體讓給配對；下一份文件自動載入）"
+                if rest or not (kv33.loaded() and kv33.W.gpu):      # [Phase 44] 只跑 E4、配對的模型已經在顯示卡上 → 記憶體夠，PaddleOCR 留著，下一份文件不用重新載入
+                    PIPE.release_engine(); STATE["engine"] = "已放掉（把記憶體讓給配對；下一份文件自動載入）"
                 jd = kv33.judge() if stage5 else None    # [Phase 44] 勾了 E5：決策模型確認沒把握的配對（同一張顯示卡 → 先放掉固定欄位用的模型，要用時再載入）
-                if jd:
-                    PIPE.release_decider(); PIPE.release_vlm()
+                if jd or not stage5:                      # [Phase 44] 上一份留下來、這一份用不到的模型 → 先讓出顯示卡，配對才放得下
+                    PIPE.release_decider()
+                if jd or not job["use_vlm"]:
+                    PIPE.release_vlm()
                 for b in range(0, len(pngs), review.BATCH):
                     e = min(b + review.BATCH, len(pngs)); t = time.time()
 
@@ -239,6 +246,8 @@ def worker():
                         for s in list(res["schema_by"]):
                             _attach_schema(res, s)
                         job["pages"][k] = snap(res, rest)
+                if stage5 or job["use_vlm"] or lm:        # [Phase 44] 接著要用決策模型、OCRia-1（或記憶體小）→ 常駐程式結束，下一份文件再啟動
+                    kv33.rest()
             if stage5:                                   # 第二階段：決策模型一次載入，每頁知識層優先的 E5
                 if lm:
                     PIPE.release_engine(); STATE["engine"] = "已放掉（省記憶體；下一份文件自動載入）"
@@ -259,6 +268,7 @@ def worker():
         except Exception as e:
             job["status"] = "error"; job["error"] = f"{type(e).__name__}: {e}"
             job["trace"] = traceback.format_exc()
+            PIPE.release_engine(); STATE["engine"] = "已放掉（上一份沒有跑成功；下一份文件自動載入）"      # [Phase 44] 例如顯示卡中途斷線：重新載入時會重新判斷能不能用
         job["elapsed"] = round(time.time() - job["t_start"], 1)
         _gc_jobs()
 
@@ -312,7 +322,7 @@ def health():
     from model_paths import describe
     port = int(os.environ.get("PORT", "8000"))
     lan = os.environ.get("HOST", "127.0.0.1") in ("0.0.0.0", "::")
-    return {"engine": STATE["engine"], "decider": _decider_state(), "vlm": _vlm_state(), "cuda": _cuda(), "gpu": STATE["gpu"],
+    return {"engine": STATE["engine"], "decider": _decider_state(), "vlm": _vlm_state(), "pair": kv33.state(), "cuda": _cuda(), "gpu": STATE["gpu"],
             "queue": Q.qsize(), "decider_available": decider_available(),
             # [Phase 16] 部署檢查用：PaddleOCR 實際用的裝置、每個模型從哪裡載入
             "device": PIPE.engine.device if PIPE.engine is not None else STATE["device"], "models": describe(),
@@ -328,7 +338,7 @@ def admin_shutdown(request: Request):
         raise HTTPException(403, "只能在伺服器這台電腦上關閉")
 
     def bye():
-        for f in (PIPE.release_decider, PIPE.release_vlm):
+        for f in (PIPE.release_decider, PIPE.release_vlm, kv33.W.stop):
             try:
                 f()
             except Exception:                             # noqa: BLE001

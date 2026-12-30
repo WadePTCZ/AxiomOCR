@@ -30,11 +30,11 @@ services:
     environment:
       OCR_DEVICE: auto
       VLM_URL: http://vlm:8001
-      VLM_PRELOAD: "1"
+      VLM_PRELOAD: "0"
       # [Phase 17] E5 決策模型（decider 容器）。16 GB GPU 放不下決策模型 ＋ OCRia-1 → 兩個 worker 都 LAZY_LOAD，
-      # 網頁先載入決策模型（E5 預設勾選），要跑 E6 時請 decider /unload、vlm /load（反之亦然）
+      # [Phase 44] E5、E6 預設不勾 → 勾選時才載入；要跑 E6 時請 decider /unload、vlm /load（反之亦然）
       DECIDER_URL: http://decider:8002
-      DECIDER_PRELOAD: "1"
+      DECIDER_PRELOAD: "0"
     deploy:
       resources:
         reservations:

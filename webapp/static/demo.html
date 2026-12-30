@@ -175,8 +175,8 @@
     <label class="toggle" title="E2：同一個欄位讀 4 次（原圖 / 去紅章 / 去紅章＋去格線 / 二值化）多數決"><input type="checkbox" data-m="E2" checked> E2</label>
     <label class="toggle" title="E3：依欄位型別限定字元集的 CTC 候選"><input type="checkbox" data-m="E3" checked> E3</label>
     <label class="toggle" title="E4：約束求解 ＋ 知識層（零 VLM 的主要方法）"><input type="checkbox" data-m="E4" checked> E4</label>
-    <label class="toggle" title="E5：決策模型 H2O-Lightning-4B（有 GPU 時在獨立程序執行，預設勾選；沒有 GPU 時每次推論約 36 秒，預設不勾）"><input type="checkbox" data-m="E5" id="useDec" checked> E5 決策模型</label>
-    <label class="toggle" title="E6：OCRia-1（文件轉錄 VLM，約 10.5 GB VRAM）整頁轉錄補漏；需要 GPU。會先顯示零 VLM 的結果，E6 完成後自動更新"><input type="checkbox" data-m="E6" id="useVlm" checked> E6 OCRia-1</label>
+    <label class="toggle" title="E5：決策模型 H2O-Lightning-4B（VLM，預設不勾；需要 GPU，沒有 GPU 時每次推論約 36 秒）"><input type="checkbox" data-m="E5" id="useDec"> E5 決策模型</label>
+    <label class="toggle" title="E6：OCRia-1（文件轉錄 VLM，預設不勾；約 10.5 GB VRAM）整頁轉錄補漏；需要 GPU，每份多花幾分鐘。會先顯示零 VLM 的結果，E6 完成後自動更新"><input type="checkbox" data-m="E6" id="useVlm"> E6 OCRia-1</label>
     <details class="mods"><summary>模組 ▾</summary><div class="modlist">
       <label title="K1–K9：固定字詞、日期文法、算術、統編查營業登記、已知買受人、大寫 = 總計、街道表…（E4 的一部分）"><input type="checkbox" data-mod="kb" checked> 知識層 K1–K9</label>
       <label title="圓 / 橢圓章沿弧排的店名與地址（GPU 約 0.2 秒、CPU 約 3 秒 / 頁）"><input type="checkbox" data-mod="ring" checked> 環狀章展開</label>
@@ -249,7 +249,7 @@ const S = { job: null, data: null, page: 0, method: "E5", hover: null, zoom: 1, 
 const P = new URLSearchParams(location.search);
 
 /* ---------------- [Phase 16] 執行哪些方法 / 模組（伺服器只跑需要的部分） ---------------- */
-const RUN_KEY = "ocr-run-opts2";                      // [Phase 17] 換 key：E5 改成預設勾選，舊的選擇（GPU 模式時 E5 停用）不沿用
+const RUN_KEY = "ocr-run-opts3";                      // [Phase 44] 換 key：E5、E6 改成預設不勾，以前記住的選擇不沿用
 const runBoxes = () => [...document.querySelectorAll("#run input[data-m]")];
 const modBoxes = () => [...document.querySelectorAll("#run input[data-mod]")];
 function runChoice() {                                // E1 一定跑；停用的（沒有 GPU 的 E6、GPU 模式的 E5）不送
@@ -274,7 +274,6 @@ function updateRunHint() {
 function restoreRun() {
   try {
     const s = JSON.parse(localStorage.getItem(RUN_KEY) || "null"); if (!s) return;
-    S.savedE5 = !!(s.m && "E5" in s.m);                // 使用者自己選過 E5 → 沒有 GPU 時也不改掉
     runBoxes().forEach(b => { if (b.dataset.m !== "E1" && s.m && b.dataset.m in s.m) b.checked = s.m[b.dataset.m]; });
     modBoxes().forEach(b => { if (s.mod && b.dataset.mod in s.mod) b.checked = s.mod[b.dataset.mod]; });
   } catch (e) { /* 讀不到就用預設 */ }
@@ -302,10 +301,9 @@ async function health() {
     const mem = h.low_mem ? `<span class="dot wait"></span>記憶體 ${esc(h.ram_gb)} GB：模型輪流載入（用完就放掉）` : "";
     $("#status").innerHTML = `<span class="dot ${h.device ? "ok" : "wait"}"></span>裝置：${dev}` + mem + lan +
       `<span class="dot ${eng ? "ok" : "wait"}"></span>PaddleOCR：${esc(h.engine)}` +
+      `<span class="dot ${String(h.pair).startsWith("就緒") ? "ok" : "wait"}"></span>E4 配對：${esc(h.pair)}` +
       (h.decider_available === false ? "" : `<span class="dot ${dec ? "ok" : "wait"}"></span>決策模型：${esc(h.decider)}`) +
       `<span class="dot ${vlm ? "ok" : "wait"}"></span>OCRia-1（E6）：${esc(h.vlm)}`;
-    // [Phase 17] 裝置確定後才判斷（GPU 版 PaddleOCR 載入前 cuda 還不知道）：沒有 GPU → E5 預設不勾（CPU 每次推論約 36 秒）
-    if (h.device && !h.cuda && !S.decInit) { S.decInit = true; if (!S.savedE5) $("#useDec").checked = false; }
     if (h.decider_available === false) {             // 找不到 torch 環境（只裝了 GPU 版 PaddleOCR 的環境）：E5 不能用
       const d = $("#useDec"); d.checked = false; d.disabled = true; d.parentElement.title = h.decider;
     }
@@ -314,7 +312,7 @@ async function health() {
       v.parentElement.title = "這台電腦沒有可用的 GPU（或驅動 / CUDA 不能用）：E6（OCRia-1）需要 NVIDIA GPU，約 10 GB VRAM";
     }
     updateRunHint();
-    const busy = /載入|編譯|啟動/.test(String(h.vlm) + String(h.engine) + String(h.decider));
+    const busy = /載入|編譯|啟動/.test(String(h.vlm) + String(h.engine) + String(h.decider) + String(h.pair));
     if (!eng || busy) setTimeout(health, 3000);
   } catch (e) { $("#status").textContent = "伺服器沒有回應"; setTimeout(health, 5000); }
 }

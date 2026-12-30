@@ -1,18 +1,21 @@
 """[Phase 34] Phase 33 的讀字 ＋ 配對流程（phase33_results/sys34.sh ＋ pair34.py 的 Python 版，不需要 bash）。
 一批影像 → 每一頁的文字行、配對（含可靠度 q）與沒選上的候選。執行時不用 VLM、不用語言模型：
-讀字用 CPU（OpenVINO），兩個編碼器依序試 NVIDIA 顯示卡 → Intel 內建顯示晶片（有 webapp/.venv_xpu 時）→ CPU（見 devices）。
-每一步都是另一個程序（和驗收時相同的程式與參數）→ 結果相同，做完記憶體就還回去。
+讀字用 NVIDIA 顯示卡（沒有 → CPU ＋ OpenVINO），兩個編碼器依序試 NVIDIA 顯示卡 → Intel 內建顯示晶片（有 webapp/.venv_xpu 時）→ CPU（見 devices）。
+[Phase 44] 每一步交給常駐程式 kv33_worker.py 執行（同樣的程式與參數，模型只載入一次；有 NVIDIA 顯示卡時讀字也用它）；常駐程式不能用或那一步失敗 → 照原本的方式，開另一個程序執行那一步。
+KV33_RESIDENT=0 → 全部照原本的方式；KV33_READ=cpu → 讀字不用顯示卡。
 權重：KV33_DIR → output/E4_constraint_solver/kv_phase33（底模也下載好時）。Python：KV33_PY → 驗收時的環境 → 目前這個 → 其他有 torch 的環境。
 python -I kv33.py <清單.json：[{"id", "image"}]> <工作資料夾>        單獨執行 → <工作資料夾>/pairs.json"""
 import json
 import math
 import os
+import queue
 import re
 import shutil
 import struct
 import subprocess
 import sys
 import threading
+import traceback
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -79,6 +82,74 @@ def judge():
     return (_PY["judge"], m, d) if _PY["judge"] else None
 
 
+class Resident:
+    """常駐程式的這一端：啟動、送一個步驟過去、等結果。網頁程式結束時它的標準輸入會關閉，就跟著結束"""
+    def __init__(s):
+        s.p, s.q, s.lock, s.gpu, s.ready, s.last = None, None, threading.Lock(), False, False, {}      # ready = 啟動之後做完過一批（模型都載入了）
+
+    def start(s, env):
+        """沒有在執行就啟動。env = 流程的環境變數（見 _run）"""
+        if s.p and s.p.poll() is None:
+            return
+        s.ready, s.last = False, {}; s.gpu = os.environ.get("KV33_READ", "cuda") == "cuda" and any(d == "cuda" for _, d in devices()); H = env["P33"]
+        e = {**env, **READ, "OCR_REC2": "", "ONNX2": f"{H}/recft", "KV33_READ": "cuda" if s.gpu else "cpu", **({"OCR_ACCEL": "paddle", "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES", "0"), "CUDA_DEVICE_ORDER": "PCI_BUS_ID"} if s.gpu else {})}
+        with open(HERE / "kv33_worker.log", "wb") as f:
+            s.p = subprocess.Popen([python(), "-I", str(HERE / "kv33_worker.py")], cwd=S, env=e, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=f, text=True, encoding="utf-8", creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        s.q = queue.Queue(); threading.Thread(target=lambda p, q: ([q.put(l) for l in p.stdout], q.put("")), args=(s.p, s.q), daemon=True).start()
+
+    def call(s, script, a, env, log, limit=1800):
+        """做完 → True；做不到（沒有在執行、正在忙、失敗、超過時間）→ False"""
+        p = s.p                                           # 執行到一半可能被 stop() 關掉（例如關閉網頁）→ 當作做不到
+        if not p or p.poll() is not None or not s.lock.acquire(blocking=s.gpu):      # 讀字用處理器時，兩支可以同時跑的程式不要排隊
+            return False
+        try:
+            p.stdin.write(json.dumps({"script": script, "args": list(map(str, a)), "env": env, "log": str(log)}) + "\n"); p.stdin.flush(); s.last = json.loads(s.q.get(timeout=limit) or '{"ok": false, "error": "程式中斷"}')
+            if not s.last["ok"]:
+                raise RuntimeError(s.last["error"])
+            return True
+        except (OSError, queue.Empty, ValueError, RuntimeError) as x:      # 結束它，把記憶體全部讓出來：這一批剩下的步驟照原本的方式，下一批再重新啟動
+            print(f"[kv33] 常駐程式沒有做完 {script}（{x!r}）→ 改用原本的方式", flush=True); s.stop(); _PY.pop("cuda", None); return False      # 顯示卡可能斷線了 → 重新檢查能不能用
+        finally:
+            s.lock.release()
+
+    def stop(s):
+        p, s.p = s.p, None
+        if p:
+            p.kill(); p.wait()
+
+
+W = Resident()
+
+
+def warm(work):
+    """網頁啟動時在背景先跑一次合成範例：常駐程式把模型都載入，第一份文件就不用等。work = 暫存資料夾（做完就刪）"""
+    try:
+        if devices()[0][1] == "cuda":                     # 沒有 NVIDIA 顯示卡 → 不先跑：編碼器要用處理器算，要好幾分鐘、約 10 GB
+            pages([(HERE / "samples" / "cell5_invoice.png").read_bytes()], work, lambda m: None)
+    except Exception:                                     # noqa: BLE001  沒有成功 → 第一份文件用到時再載入
+        traceback.print_exc()
+
+
+def rest():
+    """讓出常駐程式的記憶體（接著要用決策模型、OCRia-1）。確認頁正在配對 → 等它做完那一批"""
+    with _ONE:
+        W.stop()
+
+
+def loaded():
+    """常駐程式在執行，而且模型都載入了"""
+    return W.ready and W.p is not None and W.p.poll() is None
+
+
+def state():
+    """給網頁的狀態列"""
+    if x := missing():
+        return "不能用：" + x
+    if loaded():
+        return f"就緒（{'NVIDIA 顯示卡' if W.gpu else '處理器'}）"
+    return "載入中" if _ONE.locked() else "未載入（用到時才載入）"
+
+
 def origin(r, it, size):
     """頁面紀錄 r 的座標 → 原圖的像素：倒著還原流程對這一頁做過的事（攤平 flat33 → 縮放 → 轉正 tilt33 → 轉 90 度 turn34）。size = 原圖的寬、高"""
     (w0, h0), k = size, it.get("turn", 0); w, h = (h0, w0) if k % 2 else (w0, h0); a = math.radians(it.get("tilt", 0)); c, s = math.cos(a), math.sin(a)
@@ -128,15 +199,22 @@ def _run(items, work, prog, n, jd):
     w = Path(work).resolve(); (w / "log").mkdir(parents=True, exist_ok=True); py, H = python(), home()
     env = {**{k: v for k, v in os.environ.items() if not OURS.match(k)}, "P33": H.as_posix(), "OCR_ONNX_DIR": (H / "recft/final").as_posix(), "OPENOCR_REC": "", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "ONEDNN_PRIMITIVE_CACHE_CAPACITY": "16384", "CUDA_VISIBLE_DEVICES": "-1"}
     load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))                       # noqa: E731
+    if os.environ.get("KV33_RESIDENT", "1") != "0":
+        W.start(env)
 
     def sh(tag, script, *a, exe=py, **e):
+        here = "--dev" not in a or (W.gpu and "cuda" in a)      # 編碼器不是由常駐程式用顯示卡算 → 另開程序：約 10 GB，做完要還回去
+        if here and exe == py and W.call(script, a, e, w / "log" / f"{tag}.log"):
+            return
+        if not here and W.last.get("free", 99) < 14:            # 記憶體放不下兩邊 → 常駐程式先結束，後面的步驟照原本的方式
+            W.stop()
         with open(w / "log" / f"{tag}.log", "ab") as f:
             r = subprocess.run([exe, "-I", str(S / script), *map(str, a)], cwd=S, env={**env, **e}, stdout=f, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         if r.returncode:
             raise RuntimeError(f"{script}（{tag}）失敗：" + (w / "log" / f"{tag}.log").read_text(encoding="utf-8", errors="replace").strip()[-400:])
 
     def par(tag, k, *a, **e):                             # 每片最多 12 張：OpenVINO 的動態形狀快取會一直長大，做完一小批就結束程序
-        m = max((k + 11) // 12, min(n, k))
+        m = 1 if W.p and (W.gpu or k < 3) else max((k + 11) // 12, min(n, k))      # 常駐程式一次做完；讀字用處理器而且頁數多 → 還是分給好幾個程序比較快
         with ThreadPoolExecutor(n) as ex:
             list(ex.map(lambda i: sh(f"{tag}-{i}", *a, "--shard", f"{i}/{m}", **e), range(m)))
     L = w / "list.json"; L.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
@@ -166,6 +244,7 @@ def _run(items, work, prog, n, jd):
             prog(f"{dev} 不能用，改用 {D[k + 1][1]} 配對")
     P5 = {}
     if jd:                                                # [Phase 44] E5：決策模型只回答「是／否」的機率，第二個驗證器重新決定沒把握的配對
+        W.stop()                                          # 決策模型要用顯示卡的記憶體 → 常駐程式先結束
         try:
             prog("決策模型確認沒把握的配對"); sh("judge", "judge34.py", w / "judge", jd[1], jd[2] / "lora", exe=jd[0], CUDA_VISIBLE_DEVICES=os.environ.get("CUDA_VISIBLE_DEVICES", "0"), HF_HUB_OFFLINE="1")
             sh("judge", "verify34.py", "judged", "--model", jd[2] / "ver_e5.pkl", "--work", w, "--judge", w / "judge", "--src", f"mix={w / 'raw_mix_MB_B21.pt'}", "--out", w / "pairs5.json"); P5 = load(w / "pairs5.json")
@@ -179,7 +258,9 @@ def _run(items, work, prog, n, jd):
             sh("late", "late34.py", "put", "--work", w); P5 = load(w / "pairs5.json") if P5 else P5
         except RuntimeError as x:
             prog(f"重讀沒有跑成功，用原本的字（{str(x)[-200:]}）")
-    P, M, I = load(w / "pairs.json"), load(w / "more.json"), {x["id"]: x for x in load(L)}
+    P, M, I = load(w / "pairs.json"), load(w / "more.json"), {x["id"]: x for x in load(L)}; W.ready = True
+    if W.last.get("share", 0) > 40:                       # 讀字用處理器時，OpenVINO 的動態形狀快取會一直長大 → 用掉超過四成的記憶體就結束，下一批再重新啟動
+        W.stop()
     return {r["id"]: {"page": r, "it": I[r["doc"]], "pairs": P.get(r["id"], []), "more": M.get(r["id"], []), "pairs5": P5.get(r["id"])} for r in map(json.loads, open(F, encoding="utf-8"))}
 
 

@@ -43,6 +43,7 @@ def show(h):
     acc = {"openvino": "OpenVINO（CPU）加速", "igpu": "OpenVINO（Intel 內顯）", "npu": "OpenVINO（NPU）", "paddle": "Paddle"}.get(h.get("accel") or "", "")
     print(f"  裝置：{'GPU（' + str(h.get('gpu')) + '）' if str(dev).startswith('gpu') else dev}{'，' + acc if acc and not str(dev).startswith('gpu') else ''}")
     print(f"  PaddleOCR：{h.get('engine')}")
+    print(f"  E4 配對：{h.get('pair')}")
     print(f"  決策模型（E5）：{h.get('decider')}")
     print(f"  OCRia-1（E6）：{h.get('vlm')}")
     if h.get("low_mem"):
