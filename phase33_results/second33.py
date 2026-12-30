@@ -28,7 +28,7 @@ class Rec:
     def __init__(s, name, threads=4):
         import openvino as ov
         import yaml
-        s.m = ov.Core().compile_model(f"{ONNX}/{name}/inference.onnx", "CPU", {"INFERENCE_NUM_THREADS": threads, "PERFORMANCE_HINT": "LATENCY"})
+        s.m = ov.Core().compile_model(f"{ONNX}/{name}/inference.onnx", "CPU", {"INFERENCE_NUM_THREADS": threads, "PERFORMANCE_HINT": "LATENCY", "INFERENCE_PRECISION_HINT": "f32"})
         s.chars = ["blank"] + [str(c) for c in yaml.safe_load(open(f"{ONNX}/{name}/inference.yml", encoding="utf-8"))["PostProcess"]["character_dict"]] + [" "]
 
     def __call__(s, im):

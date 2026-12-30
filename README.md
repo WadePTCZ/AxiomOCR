@@ -69,7 +69,7 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 
 **Phase 32（PaddleOCR 3.8.0、部署學習的 key → value 連結器、全部資料集訓練）**：PaddleOCR / PaddleX 升到 3.8.0（傳統 OCR 的輸出逐字相同）；沒用過的元件逐一評估——文件前處理（方向、攤平、行方向）在拍照單據上都讓讀得到變差、印章辨識沒有多讀到章上的字、PaddleOCR-VL-1.8 單獨讀得比 PP-OCRv6 少（兩者聯集 +5–6 點，但它是 VLM、每份 15–27 s）→ 都沒有放進預設管線。Phase 30R 的 D4 先部署進網頁（`webapp/kv_neural.py`；規則的配對先放、模型只補規則沒用到的）；接著用 13 個公開資料集（XFUND 7 語、FUNSD、CORD、WildReceipt、SROIE、FATURA、增值税发票）的 OCR 段落切 train / val / test，訓練 LiLT 多工模型 ＋ GeoLayoutLM（訓練前寫定 PROTOCOL7、test 只跑一次）：10 個 test 的 key → value 連結平均 +3.5 點（收據 / 發票大幅較好，如 CORD 29.4 → 69.2%；XFUND 表單稍差），使用者的 19 份發票 44.3% vs D4 41.3%（沒有可分辨的差別）→ 依事先寫好的規則部署，之後固定用 NEW（Hugging Face 的 E4 模型庫附 NEW 的權重；非商業）。網頁上 19 份發票的整份輸出 KV 29.0 → 44.3%。這些模型的訓練資料含非商業授權，只能非商用。見 findings §3a。
 
-**Phase 33（標籤 → 值配對，執行時不用 VLM、不用語言模型；目標 90%，沒有達到）**：目標是「任何沒看過的單據，召回與精確都 ≥ 90%」。做法：微調過的 PP-OCRv6 ＋ 另外兩種 CTC 讀法逐行投票 → 兩個遮字訓練的雙向編碼器（mmBERT-base、EuroBERT-2.1B 的 LoRA）加上版面資訊，預測哪段是標籤、哪段是值、誰配誰 → 驗證器給每一組一個可靠度 q。四輪驗收都是系統凍結之後才打開單據、只計分一次，標籤和值都要一字不差（前三輪是 2026-12-27 之前的版本，第四輪是[現在的版本](#phase-42)）：
+**Phase 33（標籤 → 值配對，執行時不用 VLM、不用生成式語言模型；目標 90%，沒有達到）**：目標是「任何沒看過的單據，召回與精確都 ≥ 90%」。做法：微調過的 PP-OCRv6 ＋ 另外兩種 CTC 讀法逐行投票 → 兩個遮字訓練的雙向編碼器（mmBERT-base、EuroBERT-2.1B 的 LoRA）加上版面資訊，預測哪段是標籤、哪段是值、誰配誰 → 驗證器給每一組一個可靠度 q。四輪驗收都是系統凍結之後才打開單據、只計分一次，標籤和值都要一字不差（前三輪是 2026-12-27 之前的版本，第四輪是[現在的版本](#phase-42)）：
 
 | 驗收 | 沒看過的單據 | 新系統 F1［95% 區間］ | 召回／精確 | 首頁的 E4 F1（同一批單據） |
 |---|---|---|---|---|
@@ -121,7 +121,20 @@ key → value 配對 37.9%（開發集台灣 15 張 79.2%）、核銷欄位 58.2
 - 第四輪：召回 62.3 → 64.8、精確 80.2 → 84.7；20 份變好、9 份變差。這 35 份已經計過一次分，所以不是全新的驗收；70.1 是修正上一段那個小錯之後的 E4。
 - 換成更大的 9B 模型沒有比較好（開發頁和 4B 一樣），顯示記憶體卻要 11 GB 以上；有用的是微調。
 - 需要 E4 的配對系統（`kv_phase33/`，見[使用](#使用)）、NVIDIA 顯示卡（4 位元，確認時最多約 5.7 GB）、E5 模型庫的 `kv_judge/`，以及 `bitsandbytes`、`peft`（`setup.bat e5` 會全部裝好）。缺任何一樣時 E5 的配對和 E4 相同；`KV33_JUDGE=0` 可以關掉。
-- **8 GB、比較舊的顯示卡（GTX 10 系列，例如 1070 Ti）**：`setup.bat e5` 會改裝 CUDA 12.6 版的 torch。配對與決策模型用顯示卡（一次只載入一個），讀字用 CPU，E6 不能用（要約 10.5 GB）。只在 RTX 5060 Ti 上模擬過（數字格式、少掉的加速套件、8 GB 上限都照 1070 Ti 設定，兩種問題共 129 題的答案全部相同，確認配對時最多用 4.8 GB），還沒有在真的 GTX 10 系列上跑過。
+- **8 GB、比較舊的顯示卡（GTX 10 系列，例如 1070 Ti）**：`setup.bat e5`（Ubuntu：`bash setup.sh e5`）會改裝 CUDA 12.6 版的 torch。配對與決策模型用顯示卡（一次只載入一個），讀字用 CPU，E6 不能用（要約 10.5 GB）。只在 RTX 5060 Ti 上模擬過（數字格式、少掉的加速套件、8 GB 上限都照 1070 Ti 設定，兩種問題共 129 題的答案全部相同，確認配對時最多用 4.8 GB），還沒有在真的 GTX 10 系列上跑過。
+- **90% 的目標仍然沒有達到。**
+
+<a id="phase-44b"></a>
+**Phase 44（先配對、後換字，2026-12-30）**：E4、E5 最後都多一步。配對完成後，輸出用到的行再用兩個再練過的讀字模型讀一次，由梯度提升樹決定要不要換成別的讀法。只從各模型讀出來的候選裡挑，**不生成文字**；哪個標籤配哪個值不會變，只改字。只用處理器時每頁大約多 4 秒。
+
+| 單據（標籤和值都要一字不差的 F1） | E4 | E5 |
+|---|---|---|
+| 開發用的 228 份公開單據（依單據交叉驗證） | 79.1 → 80.0（+0.8 [+0.3, +1.3]） | 81.0 → 81.8（+0.7 [+0.2, +1.2]） |
+| 第四輪的 35 份公開單據（之前已經看過，只能參考） | 69.6 → 71.4 | 73.4 → 75.5 |
+| 使用者自己的 43 份（首頁的清單；只量一次） | +0.6 [+0.2, +1.4] | +0.1 [−0.3, +0.4]（沒有差別） |
+
+- 開發單據的起點和上一張表差 0.1～0.3，因為用現在的讀字流程重讀過。
+- 需要 `kv_phase33/` 裡新增的七個檔（約 208 MB）。之前下載過的人先更新程式，再執行一次[下載指令](#使用)；沒有這些檔時自動略過這一步。
 - **90% 的目標仍然沒有達到。**
 
 
@@ -136,7 +149,7 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 | E1b | [WadePTCZ/AxiomOCR-E1b-roi-rec-once](https://huggingface.co/WadePTCZ/AxiomOCR-E1b-roi-rec-once) | 133 MB | 同上 ＋ 選擇性閘門 |
 | E2 | [WadePTCZ/AxiomOCR-E2-tta-multitrack-vote](https://huggingface.co/WadePTCZ/AxiomOCR-E2-tta-multitrack-vote) | 157 MB | 同上 ＋ 第二辨識模型 RepSVTR |
 | E3 | [WadePTCZ/AxiomOCR-E3-charset-ctc-nbest](https://huggingface.co/WadePTCZ/AxiomOCR-E3-charset-ctc-nbest) | 157 MB | 同 E2（限定字元集的 CTC 解碼） |
-| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 4.6 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，首頁的 key → value 清單與「確認配對」頁用；`setup.bat kv33` 或 `e5` 才會下載，沒有它時首頁用 `kv_neural_NEW/`） |
+| E4 | [WadePTCZ/AxiomOCR-E4-constraint-solver](https://huggingface.co/WadePTCZ/AxiomOCR-E4-constraint-solver) | 5.1 GB | 同 E2 ＋ 閘門、求解器參數、營業登記、排序器、LiLT 店名模型、學習的 key → value 連結器 `kv_neural_NEW/`（**零 VLM 預設**）；另有 Phase 33 的配對系統 `kv_phase33/`（0.9 GB，首頁的 key → value 清單與「確認配對」頁用；`setup.bat kv33` 或 `e5` 才會下載，沒有它時首頁用 `kv_neural_NEW/`） |
 | E5 | [WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b](https://huggingface.co/WadePTCZ/AxiomOCR-E5-decider-h2o-lightning-4b) | 9.0 GB | 同 E2 ＋ H2O-Lightning-4B 決策模型 ＋ `kv_judge/`（確認配對用的 LoRA 與第二個驗證器，只限非商業使用） |
 | E6 | [WadePTCZ/AxiomOCR-E6-dual-reader-ocria1](https://huggingface.co/WadePTCZ/AxiomOCR-E6-dual-reader-ocria1) | 9.8 GB | 同 E2 ＋ OCRia-1（VLM 第二讀者）＋ 融合參數 |
 
@@ -155,7 +168,24 @@ E2–E4 用同一組 PaddleOCR 模型（成本相同）；E5 / E6 建立在 E4 �
 最簡單（Windows）：雙擊或執行 **`setup.bat`**（[Phase 22] 新增）——用 uv 建 Python 3.12 環境到 `webapp\.venv`、裝 `requirements.txt` 與 torch
 （有 NVIDIA 顯示卡裝 CUDA 版，否則 CPU 版）、從 Hugging Face 下載 E4 的模型與知識層資料；`setup.bat kv33` 另外裝新的配對系統（連底模約 12 GB；首頁的 key → value 清單與確認配對頁用），
 `setup.bat e5` 另外下載 E5（9 GB，已包含 kv33），`setup.bat e6` 另外下載 E6，`setup.bat cpu` 不裝 CUDA 版 torch。選項可以一起用，例如 `setup.bat e5 e6`。
-完成後執行 `start.bat`（首頁就是上傳辨識）。手動安裝：
+完成後執行 `start.bat`（首頁就是上傳辨識）。
+
+**Ubuntu**（[Phase 44] 新增；選項和 `setup.bat` 相同）：
+
+```bash
+git clone https://github.com/WadePTCZ/AxiomOCR.git && cd AxiomOCR
+bash setup.sh e5                 # E4 ＋ E5；只要 E4：bash setup.sh kv33；沒有顯示卡：bash setup.sh cpu kv33
+./start.sh                       # 只有這台電腦能連；給區網的人用：HOST=0.0.0.0 ./start.sh
+webapp/.venv/bin/python deploy/smoke_test.py     # 檢查：跑一張合成範例，和開發機的配對比
+./stop.sh
+```
+
+- 缺系統套件時，`setup.sh` 會列出要執行的 `apt-get` 指令，裝好再執行一次。
+- **GTX 10 系列（例如 1070 Ti）要用 580 版的 NVIDIA 驅動**：Linux 的 590 版起[不再支援這一代](https://www.techpowerup.com/343612/nvidia-deprecates-geforce-gtx-900-series-maxwell-and-gtx-10-series-pascal-with-linux-590-driver)。
+- 網頁沒有登入機制，只在可信任的網路開放。「確認配對」頁只有伺服器本機能開；要從別台電腦開，用 SSH 轉接：`ssh -L 8000:127.0.0.1:8000 帳號@伺服器`，再開 <http://127.0.0.1:8000/review>。
+- 測試到哪裡：GitHub 的乾淨 Ubuntu 24.04（4 核心、16 GB、沒有顯示卡）照上面的步驟裝一次，合成範例的 45 組配對和開發機一字不差，一頁約 2～5 分鐘（看處理器；含載入模型）；GTX 10 系列用的套件也在同一種機器上裝過。**還沒有在 Ubuntu 上用顯示卡跑過，也沒有在真的 GTX 10 系列上跑過。**
+
+手動安裝（Windows）：
 
 ```bat
 git clone https://github.com/wadePTCZ/AxiomOCR.git
@@ -218,7 +248,7 @@ for img in load_document("invoice.jpg"):
 
 ### 確認配對（`/review`）
 
-有把握的先用，其餘由人確認。一次上傳一批單據，背景用 Phase 33 的系統讀字、配對（不用 VLM、不用語言模型），做完一批（最多 8 頁）就可以開始確認。配對的兩個編碼器自動選裝置：NVIDIA 顯示卡（要 5 GB 可用的顯示記憶體）→ Intel 內建顯示晶片 → CPU；讀字都用 CPU。在開發機上（18 執行緒的 CPU ＋ Intel 內建顯示晶片）一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘；沒有設定顯示晶片時（見 `webapp/kv33.py` 開頭）配對改用 CPU，估計一頁 5 分鐘以上。配對那一步會讓可用記憶體最多少約 13 GB，建議 32 GB 的電腦，處理時不要同時跑其他大模型。
+有把握的先用，其餘由人確認。一次上傳一批單據，背景用 Phase 33 的系統讀字、配對（不用 VLM、不用生成式語言模型），做完一批（最多 8 頁）就可以開始確認。配對的兩個編碼器自動選裝置：NVIDIA 顯示卡（要 5 GB 可用的顯示記憶體）→ Intel 內建顯示晶片 → CPU；讀字都用 CPU。在開發機上（18 執行緒的 CPU ＋ Intel 內建顯示晶片）一批 5 頁平均每頁 83 秒，單獨一頁約 3 分鐘；沒有設定顯示晶片時（見 `webapp/kv33.py` 開頭）配對改用 CPU，估計一頁 5 分鐘以上。配對那一步會讓可用記憶體最多少約 13 GB，建議 32 GB 的電腦，處理時不要同時跑其他大模型。
 
 - 可靠度 ≥ 0.8 的**直接採用**（第四輪驗收：精確 90.8%、拿得到 45.2% 的答案；但 35 份裡有 12 份至少有一組直接採用的是錯的，重要的金額、日期請也看一眼）；0.3～0.8 的列在最前面等人確認；沒選上的候選收在「可能漏掉的」。
 - 對的按 <kbd>Enter</kbd>、不是配對按 <kbd>X</kbd>、字錯了直接改；漏掉的在圖上點標籤再點值（「標籤：值」點一下就好，也可以拖曳只選一部分）。
@@ -227,7 +257,7 @@ for img in load_document("invoice.jpg"):
 - 確認完的頁：`python -I phase33_results/confirm34.py --out <檔>.jsonl` 轉成訓練資料，並算出系統原本的輸出和確認結果差多少。要留著當測試的單據，請把那一頁的「可以拿來訓練」取消勾選：拿去訓練之後就不能再當公平的測試。
 - 單據影像與結果只存在 `webapp/review_data/`（不進版控），頁面也只有伺服器那台電腦能開。
 
-需要 E4 模型庫的 `kv_phase33/`（884 MB）與底模：`setup.bat kv33` 會一次裝好。手動：`hf download WadePTCZ/AxiomOCR-E4-constraint-solver --include "kv_phase33/*" --local-dir output/E4_constraint_solver`，再照裡面 `MODEL_CARD.md` 的步驟 1、2 下載底模（約 11 GB）與詞頻表。放在別的資料夾就用 `KV33_DIR` 指過去。只限非商業使用。
+需要 E4 模型庫的 `kv_phase33/`（1.1 GB）與底模：`setup.bat kv33`（Ubuntu：`bash setup.sh kv33`）會一次裝好。手動：`hf download WadePTCZ/AxiomOCR-E4-constraint-solver --include "kv_phase33/*" --local-dir output/E4_constraint_solver`，再照裡面 `MODEL_CARD.md` 的步驟 1、2 下載底模（約 11 GB）與詞頻表。放在別的資料夾就用 `KV33_DIR` 指過去。只限非商業使用。
 
 ### 開關（環境變數）
 

@@ -181,7 +181,7 @@ class OVRunner:
         self.core = ov.Core()
         self.core.set_property({"CACHE_DIR": str(ov_cache_dir())})
         self.core.get_property(device, "FULL_DEVICE_NAME")   # 裝置不存在（沒有 NPU / 驅動）→ 這裡就報錯，由 _setup_accel 改用 CPU
-        self.cfg = {"INFERENCE_PRECISION_HINT": "f32"} if device.startswith("GPU") else {}
+        self.cfg = {"INFERENCE_PRECISION_HINT": "f32"} if device != "NPU" else {}      # [Phase 44] CPU 也要指定：支援 bf16 的處理器（新的 Xeon、EPYC）預設用半精度，會少讀數字
         self.static = device == "NPU"
         self.compiled: Dict[Any, Any] = {}
         self._cpu_runner = None
